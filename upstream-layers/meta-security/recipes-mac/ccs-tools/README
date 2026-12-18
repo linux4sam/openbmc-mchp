@@ -1,0 +1,12 @@
+Documentation:
+https://tomoyo.sourceforge.net/1.8/index.html.en
+
+
+To start via command line add:
+
+" security=tomoyo TOMOYO_trigger=/usr/lib/systemd/systemd"
+
+To initialize:
+/usr/lib/ccs/init_policy
+
+DISTRO_FEATURES:append = " tomoyo"
