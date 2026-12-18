@@ -3,12 +3,13 @@ DESCRIPTION = "Modbus inventory, sensors and firmware update service"
 LICENSE = "Apache-2.0"
 LIC_FILES_CHKSUM = "file://LICENSE;md5=e3fc50a88d0a364313df4b21ef20c29e"
 DEPENDS = " \
+    ${PYTHON_PN}-jsonschema-native \
     phosphor-dbus-interfaces \
     phosphor-logging \
     sdbusplus \
     "
 
-SRCREV = "1f1d00458df8a375538de5f103c0566ae8a0159b"
+SRCREV = "d1e8de3f02dc9d76f303a0b4a2521d599f5fa76c"
 
 PACKAGECONFIG ??= " \
     modbus-rtu \
@@ -22,8 +23,7 @@ SRC_URI = "git://github.com/openbmc/phosphor-modbus.git;branch=main;protocol=htt
 SYSTEMD_SERVICE:${PN} += "${@bb.utils.contains('PACKAGECONFIG', 'modbus-rtu', \
                                                'xyz.openbmc_project.ModbusRTU.service', \
                                                '', d)}"
-S = "${WORKDIR}/git"
 
-inherit pkgconfig meson systemd
+inherit pkgconfig meson systemd python3native
 
 EXTRA_OEMESON:append = " -Dtests=disabled"

@@ -29,7 +29,7 @@ setmmcargs=setenv bootargs ${origbootargs} root=LABEL=${rootfs}
 bootcmd=setenv origbootargs ${bootargs}; run bootsidecmd
 bootcmd2=run setmmcargs; run bootcmd3
 bootcmd3=run at91_display_detect; run at91_eth_detect; run bootcmd_boot
-bootcmd_boot=fatload mmc 0:1 0x63000000 sama7d65_curiosity_pro.itb; bootm 0x63000000#kernel_dtb${at91_overlays_config}
+bootcmd_boot=fatload mmc 0:1 0x64000000 sama7d65_curiosity_pro.itb; bootm 0x64000000#kernel_dtb${at91_overlays_config}
 
 bootdelay=1
 ethprime=gmac0

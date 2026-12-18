@@ -5,11 +5,769 @@
         "EventMon": "BOTH",
         "Targets": {
             "RISING": [
-                "deassert-power-good-drop.service"
+                "deassert-power-good-drop.service",
+                "bind-apml-driver.service"
             ],
             "FALLING": [
                 "assert-power-good-drop.service"
             ]
+	},
+	"Continue": true
+    },
+    {
+        "Name": "BRIDGE_L_STBY_PG_R",
+        "LineName": "BRIDGE_L_STBY_PG_R",
+        "EventMon": "BOTH",
+        "Targets": {
+            "INIT_LOW": ["power-rail-assert-log@Anacapa_BRB-BRIDGE_L_STBY_PG_R.service"],
+            "FALLING":  ["power-rail-assert-log@Anacapa_BRB-BRIDGE_L_STBY_PG_R.service"],
+            "RISING":   ["power-rail-deassert-log@Anacapa_BRB-BRIDGE_L_STBY_PG_R.service"]
+        },
+        "Continue": true
+    },
+    {
+        "Name": "BRIDGE_R_STBY_PG_R",
+        "LineName": "BRIDGE_R_STBY_PG_R",
+        "EventMon": "BOTH",
+        "Targets": {
+            "INIT_LOW": ["power-rail-assert-log@Anacapa_BRB-BRIDGE_R_STBY_PG_R.service"],
+            "FALLING":  ["power-rail-assert-log@Anacapa_BRB-BRIDGE_R_STBY_PG_R.service"],
+            "RISING":   ["power-rail-deassert-log@Anacapa_BRB-BRIDGE_R_STBY_PG_R.service"]
+        },
+        "Continue": true
+    },
+    {
+        "Name": "AMC_STBY_PGOOD_R",
+        "LineName": "AMC_STBY_PGOOD_R",
+        "EventMon": "BOTH",
+        "Targets": {
+            "INIT_LOW": ["power-rail-assert-log@Anacapa_MB-AMC_STBY_PGOOD_R.service"],
+            "FALLING":  ["power-rail-assert-log@Anacapa_MB-AMC_STBY_PGOOD_R.service"],
+            "RISING":   ["power-rail-deassert-log@Anacapa_MB-AMC_STBY_PGOOD_R.service"]
+        },
+        "Continue": true
+    },
+    {
+        "Name": "DIMM_PMIC_PG_TIMEOUT",
+        "LineName": "DIMM_PMIC_PG_TIMEOUT",
+        "EventMon": "BOTH",
+        "Targets": {
+            "INIT_HIGH": ["dimm-power-fault-logger@DIMM_PMIC_PG_TIMEOUT.service"],
+            "RISING":   ["dimm-power-fault-logger@DIMM_PMIC_PG_TIMEOUT.service"]
+        },
+        "Continue": true
+    },
+    {
+        "Name": "R_RTM_SW_FLT",
+        "LineName": "R_RTM_SW_FLT",
+        "EventMon": "BOTH",
+        "Targets": {
+            "INIT_HIGH": ["power-rail-assert-log@Anacapa_BRB-R_RTM_SW_FLT.service"],
+            "FALLING":  ["power-rail-deassert-log@Anacapa_BRB-R_RTM_SW_FLT.service"],
+            "RISING":   ["power-rail-assert-log@Anacapa_BRB-R_RTM_SW_FLT.service"]
+        },
+        "Continue": true
+    },
+    {
+        "Name": "L_RTM_SW_FLT",
+        "LineName": "L_RTM_SW_FLT",
+        "EventMon": "BOTH",
+        "Targets": {
+            "INIT_HIGH": ["power-rail-assert-log@Anacapa_BRB-L_RTM_SW_FLT.service"],
+            "FALLING":  ["power-rail-deassert-log@Anacapa_BRB-L_RTM_SW_FLT.service"],
+            "RISING":   ["power-rail-assert-log@Anacapa_BRB-L_RTM_SW_FLT.service"]
+        },
+        "Continue": true
+    },
+    {
+        "Name": "OCP_NIC_1",
+        "LineName": "L_BNIC0_FLT",
+        "EventMon": "BOTH",
+        "Targets": {
+            "INIT_HIGH": ["power-rail-assert-log@Anacapa_MB-OCP_NIC_1.service"],
+            "FALLING":  ["power-rail-deassert-log@Anacapa_MB-OCP_NIC_1.service"],
+            "RISING":   ["power-rail-assert-log@Anacapa_MB-OCP_NIC_1.service"]
+        },
+        "Continue": true
+    },
+    {
+        "Name": "OCP_NIC_3",
+        "LineName": "L_BNIC2_FLT",
+        "EventMon": "BOTH",
+        "Targets": {
+            "INIT_HIGH": ["power-rail-assert-log@Anacapa_MB-OCP_NIC_3.service"],
+            "FALLING":  ["power-rail-deassert-log@Anacapa_MB-OCP_NIC_3.service"],
+            "RISING":   ["power-rail-assert-log@Anacapa_MB-OCP_NIC_3.service"]
+        },
+        "Continue": true
+    },
+    {
+        "Name": "OCP_NIC_5",
+        "LineName": "R_BNIC0_FLT",
+        "EventMon": "BOTH",
+        "Targets": {
+            "INIT_HIGH": ["power-rail-assert-log@Anacapa_MB-OCP_NIC_5.service"],
+            "FALLING":  ["power-rail-deassert-log@Anacapa_MB-OCP_NIC_5.service"],
+            "RISING":   ["power-rail-assert-log@Anacapa_MB-OCP_NIC_5.service"]
+        },
+        "Continue": true
+    },
+    {
+        "Name": "OCP_NIC_7",
+        "LineName": "R_BNIC2_FLT",
+        "EventMon": "BOTH",
+        "Targets": {
+            "INIT_HIGH": ["power-rail-assert-log@Anacapa_MB-OCP_NIC_7.service"],
+            "FALLING":  ["power-rail-deassert-log@Anacapa_MB-OCP_NIC_7.service"],
+            "RISING":   ["power-rail-assert-log@Anacapa_MB-OCP_NIC_7.service"]
+        },
+        "Continue": true
+    },
+    {
+        "Name": "OCP_NIC_0",
+        "LineName": "L_FNIC_FLT",
+        "EventMon": "BOTH",
+        "Targets": {
+            "INIT_HIGH": ["power-rail-assert-log@Anacapa_MB-OCP_NIC_0.service"],
+            "FALLING":  ["power-rail-deassert-log@Anacapa_MB-OCP_NIC_0.service"],
+            "RISING":   ["power-rail-assert-log@Anacapa_MB-OCP_NIC_0.service"]
+        },
+        "Continue": true
+    },
+    {
+        "Name": "FM_MAIN_PWREN_RMC_EN_ISO",
+        "LineName": "FM_MAIN_PWREN_RMC_EN_ISO",
+        "EventMon": "BOTH",
+        "Targets": {
+            "INIT_LOW": ["power-rail-assert-log@Anacapa_MB-FM_MAIN_PWREN_RMC_EN_ISO.service"],
+            "FALLING":  ["power-rail-assert-log@Anacapa_MB-FM_MAIN_PWREN_RMC_EN_ISO.service"],
+            "RISING":   ["power-rail-deassert-log@Anacapa_MB-FM_MAIN_PWREN_RMC_EN_ISO.service"]
+        },
+        "Continue": true
+    },
+    {
+        "Name": "LPDB_P50V_FUSE0_TVS1",
+        "LineName": "LPDB_P50V_FUSE0_TVS1",
+        "EventMon": "BOTH",
+        "Targets": {
+            "INIT_LOW": ["power-rail-assert-log@Anacapa_PDB-LPDB_P50V_FUSE0_TVS1.service"],
+            "FALLING":  ["power-rail-assert-log@Anacapa_PDB-LPDB_P50V_FUSE0_TVS1.service"]
+        },
+        "Continue": true
+    },
+    {
+        "Name": "LPDB_P50V_FUSE0_TVS2",
+        "LineName": "LPDB_P50V_FUSE0_TVS2",
+        "EventMon": "BOTH",
+        "Targets": {
+            "INIT_LOW": ["power-rail-assert-log@Anacapa_PDB-LPDB_P50V_FUSE0_TVS2.service"],
+            "FALLING":  ["power-rail-assert-log@Anacapa_PDB-LPDB_P50V_FUSE0_TVS2.service"]
+        },
+        "Continue": true
+    },
+    {
+        "Name": "LPDB_P50V_FUSE1_TVS1",
+        "LineName": "LPDB_P50V_FUSE1_TVS1",
+        "EventMon": "BOTH",
+        "Targets": {
+            "INIT_LOW": ["power-rail-assert-log@Anacapa_PDB-LPDB_P50V_FUSE1_TVS1.service"],
+            "FALLING":  ["power-rail-assert-log@Anacapa_PDB-LPDB_P50V_FUSE1_TVS1.service"]
+        },
+        "Continue": true
+    },
+    {
+        "Name": "LPDB_P50V_FUSE1_TVS2",
+        "LineName": "LPDB_P50V_FUSE1_TVS2",
+        "EventMon": "BOTH",
+        "Targets": {
+            "INIT_LOW": ["power-rail-assert-log@Anacapa_PDB-LPDB_P50V_FUSE1_TVS2.service"],
+            "FALLING":  ["power-rail-assert-log@Anacapa_PDB-LPDB_P50V_FUSE1_TVS2.service"]
+        },
+        "Continue": true
+    },
+    {
+        "Name": "RPDB_P50V_FUSE2_TVS1",
+        "LineName": "RPDB_P50V_FUSE2_TVS1",
+        "EventMon": "BOTH",
+        "Targets": {
+            "INIT_LOW": ["power-rail-assert-log@Anacapa_PDB-RPDB_P50V_FUSE2_TVS1.service"],
+            "FALLING":  ["power-rail-assert-log@Anacapa_PDB-RPDB_P50V_FUSE2_TVS1.service"]
+        },
+        "Continue": true
+    },
+    {
+        "Name": "RPDB_P50V_FUSE2_TVS2",
+        "LineName": "RPDB_P50V_FUSE2_TVS2",
+        "EventMon": "BOTH",
+        "Targets": {
+            "INIT_LOW": ["power-rail-assert-log@Anacapa_PDB-RPDB_P50V_FUSE2_TVS2.service"],
+            "FALLING":  ["power-rail-assert-log@Anacapa_PDB-RPDB_P50V_FUSE2_TVS2.service"]
+        },
+        "Continue": true
+    },
+    {
+        "Name": "RPDB_P50V_FUSE3_TVS1",
+        "LineName": "RPDB_P50V_FUSE3_TVS1",
+        "EventMon": "BOTH",
+        "Targets": {
+            "INIT_LOW": ["power-rail-assert-log@Anacapa_PDB-RPDB_P50V_FUSE3_TVS1.service"],
+            "FALLING":  ["power-rail-assert-log@Anacapa_PDB-RPDB_P50V_FUSE3_TVS1.service"]
+        },
+        "Continue": true
+    },
+    {
+        "Name": "RPDB_P50V_FUSE3_TVS2",
+        "LineName": "RPDB_P50V_FUSE3_TVS2",
+        "EventMon": "BOTH",
+        "Targets": {
+            "INIT_LOW": ["power-rail-assert-log@Anacapa_PDB-RPDB_P50V_FUSE3_TVS2.service"],
+            "FALLING":  ["power-rail-assert-log@Anacapa_PDB-RPDB_P50V_FUSE3_TVS2.service"]
+        },
+        "Continue": true
+    },
+    {
+        "Name": "RPDB_P50V_FUSE4_TVS1",
+        "LineName": "RPDB_P50V_FUSE4_TVS1",
+        "EventMon": "BOTH",
+        "Targets": {
+            "INIT_LOW": ["power-rail-assert-log@Anacapa_PDB-RPDB_P50V_FUSE4_TVS1.service"],
+            "FALLING":  ["power-rail-assert-log@Anacapa_PDB-RPDB_P50V_FUSE4_TVS1.service"]
+        },
+        "Continue": true
+    },
+    {
+        "Name": "LPDB_P50V_FUSE5_TVS1",
+        "LineName": "LPDB_P50V_FUSE5_TVS1",
+        "EventMon": "BOTH",
+        "Targets": {
+            "INIT_LOW": ["power-rail-assert-log@Anacapa_PDB-LPDB_P50V_FUSE5_TVS1.service"],
+            "FALLING":  ["power-rail-assert-log@Anacapa_PDB-LPDB_P50V_FUSE5_TVS1.service"]
+        },
+        "Continue": true
+    },
+    {
+        "Name": "RPDB_ALERT_P50V_HSC2_R_N",
+        "LineName": "RPDB_ALERT_P50V_HSC2_R_N",
+        "EventMon": "BOTH",
+        "Targets": {
+            "INIT_LOW": ["power-rail-assert-log@Anacapa_PDB-RPDB_ALERT_P50V_HSC2_R_N.service"],
+            "FALLING":  ["power-rail-assert-log@Anacapa_PDB-RPDB_ALERT_P50V_HSC2_R_N.service"],
+            "RISING":   ["power-rail-deassert-log@Anacapa_PDB-RPDB_ALERT_P50V_HSC2_R_N.service"]
+        },
+        "Continue": true
+    },
+    {
+        "Name": "RPDB_ALERT_P50V_HSC3_R_N",
+        "LineName": "RPDB_ALERT_P50V_HSC3_R_N",
+        "EventMon": "BOTH",
+        "Targets": {
+            "INIT_LOW": ["power-rail-assert-log@Anacapa_PDB-RPDB_ALERT_P50V_HSC3_R_N.service"],
+            "FALLING":  ["power-rail-assert-log@Anacapa_PDB-RPDB_ALERT_P50V_HSC3_R_N.service"],
+            "RISING":   ["power-rail-deassert-log@Anacapa_PDB-RPDB_ALERT_P50V_HSC3_R_N.service"]
+        },
+        "Continue": true
+    },
+    {
+        "Name": "RPDB_ALERT_P50V_HSC4_R_N",
+        "LineName": "RPDB_ALERT_P50V_HSC4_R_N",
+        "EventMon": "BOTH",
+        "Targets": {
+            "INIT_LOW": ["power-rail-assert-log@Anacapa_PDB-RPDB_ALERT_P50V_HSC4_R_N.service"],
+            "FALLING":  ["power-rail-assert-log@Anacapa_PDB-RPDB_ALERT_P50V_HSC4_R_N.service"],
+            "RISING":   ["power-rail-deassert-log@Anacapa_PDB-RPDB_ALERT_P50V_HSC4_R_N.service"]
+        },
+        "Continue": true
+    },
+    {
+        "Name": "RPDB_ALERT_P50V_STBY_R_N",
+        "LineName": "RPDB_ALERT_P50V_STBY_R_N",
+        "EventMon": "BOTH",
+        "Targets": {
+            "INIT_LOW": ["power-rail-assert-log@Anacapa_PDB-RPDB_ALERT_P50V_STBY_R_N.service"],
+            "FALLING":  ["power-rail-assert-log@Anacapa_PDB-RPDB_ALERT_P50V_STBY_R_N.service"],
+            "RISING":   ["power-rail-deassert-log@Anacapa_PDB-RPDB_ALERT_P50V_STBY_R_N.service"]
+        },
+        "Continue": true
+    },
+    {
+        "Name": "RPDB_P12V_MB_VRM_ALERT_R_N",
+        "LineName": "RPDB_P12V_MB_VRM_ALERT_R_N",
+        "EventMon": "BOTH",
+        "Targets": {
+            "INIT_LOW": ["power-rail-assert-log@Anacapa_PDB-RPDB_P12V_MB_VRM_ALERT_R_N.service"],
+            "FALLING":  ["power-rail-assert-log@Anacapa_PDB-RPDB_P12V_MB_VRM_ALERT_R_N.service"],
+            "RISING":   ["power-rail-deassert-log@Anacapa_PDB-RPDB_P12V_MB_VRM_ALERT_R_N.service"]
+        },
+        "Continue": true
+    },
+    {
+        "Name": "RPDB_PGD_P3V3_STBY_PWRGD_R",
+        "LineName": "RPDB_PGD_P3V3_STBY_PWRGD_R",
+        "EventMon": "BOTH",
+        "Targets": {
+            "INIT_LOW": ["power-rail-assert-log@Anacapa_PDB-RPDB_PGD_P3V3_STBY_PWRGD_R.service"],
+            "FALLING":  ["power-rail-assert-log@Anacapa_PDB-RPDB_PGD_P3V3_STBY_PWRGD_R.service"],
+            "RISING":   ["power-rail-deassert-log@Anacapa_PDB-RPDB_PGD_P3V3_STBY_PWRGD_R.service"]
+        },
+        "Continue": true
+    },
+    {
+        "Name": "RPDB_P12V_STBY_VRM_PWRGD_BUF_R",
+        "LineName": "RPDB_P12V_STBY_VRM_PWRGD_BUF_R",
+        "EventMon": "BOTH",
+        "Targets": {
+            "INIT_LOW": ["power-rail-assert-log@Anacapa_PDB-RPDB_P12V_STBY_VRM_PWRGD_BUF_R.service"],
+            "FALLING":  ["power-rail-assert-log@Anacapa_PDB-RPDB_P12V_STBY_VRM_PWRGD_BUF_R.service"],
+            "RISING":   ["power-rail-deassert-log@Anacapa_PDB-RPDB_P12V_STBY_VRM_PWRGD_BUF_R.service"]
+        },
+        "Continue": true
+    },
+    {
+        "Name": "RPDB_PWRGD_P50V_HSC4_SYS_R",
+        "LineName": "RPDB_PWRGD_P50V_HSC4_SYS_R",
+        "EventMon": "BOTH",
+        "Targets": {
+            "INIT_LOW": ["power-rail-assert-log@Anacapa_PDB-RPDB_PWRGD_P50V_HSC4_SYS_R.service"],
+            "FALLING":  ["power-rail-assert-log@Anacapa_PDB-RPDB_PWRGD_P50V_HSC4_SYS_R.service"],
+            "RISING":   ["power-rail-deassert-log@Anacapa_PDB-RPDB_PWRGD_P50V_HSC4_SYS_R.service"]
+        },
+        "Continue": true
+    },
+    {
+        "Name": "RPDB_PWRGD_P50V_STBY_SYS_BUF_R",
+        "LineName": "RPDB_PWRGD_P50V_STBY_SYS_BUF_R",
+        "EventMon": "BOTH",
+        "Targets": {
+            "INIT_LOW": ["power-rail-assert-log@Anacapa_PDB-RPDB_PWRGD_P50V_STBY_SYS_BUF_R.service"],
+            "FALLING":  ["power-rail-assert-log@Anacapa_PDB-RPDB_PWRGD_P50V_STBY_SYS_BUF_R.service"],
+            "RISING":   ["power-rail-deassert-log@Anacapa_PDB-RPDB_PWRGD_P50V_STBY_SYS_BUF_R.service"]
+        },
+        "Continue": true
+    },
+    {
+        "Name": "LPDB_ALERT_P50V_HSC0_R_N",
+        "LineName": "LPDB_ALERT_P50V_HSC0_R_N",
+        "EventMon": "BOTH",
+        "Targets": {
+            "INIT_LOW": ["power-rail-assert-log@Anacapa_PDB-LPDB_ALERT_P50V_HSC0_R_N.service"],
+            "FALLING":  ["power-rail-assert-log@Anacapa_PDB-LPDB_ALERT_P50V_HSC0_R_N.service"],
+            "RISING":   ["power-rail-deassert-log@Anacapa_PDB-LPDB_ALERT_P50V_HSC0_R_N.service"]
+        },
+        "Continue": true
+    },
+    {
+        "Name": "LPDB_ALERT_P50V_HSC1_R_N",
+        "LineName": "LPDB_ALERT_P50V_HSC1_R_N",
+        "EventMon": "BOTH",
+        "Targets": {
+            "INIT_LOW": ["power-rail-assert-log@Anacapa_PDB-LPDB_ALERT_P50V_HSC1_R_N.service"],
+            "FALLING":  ["power-rail-assert-log@Anacapa_PDB-LPDB_ALERT_P50V_HSC1_R_N.service"],
+            "RISING":   ["power-rail-deassert-log@Anacapa_PDB-LPDB_ALERT_P50V_HSC1_R_N.service"]
+        },
+        "Continue": true
+    },
+    {
+        "Name": "LPDB_ALERT_P50V_HSC5_R_N",
+        "LineName": "LPDB_ALERT_P50V_HSC5_R_N",
+        "EventMon": "BOTH",
+        "Targets": {
+            "INIT_LOW": ["power-rail-assert-log@Anacapa_PDB-LPDB_ALERT_P50V_HSC5_R_N.service"],
+            "FALLING":  ["power-rail-assert-log@Anacapa_PDB-LPDB_ALERT_P50V_HSC5_R_N.service"],
+            "RISING":   ["power-rail-deassert-log@Anacapa_PDB-LPDB_ALERT_P50V_HSC5_R_N.service"]
+        },
+        "Continue": true
+    },
+    {
+        "Name": "LPDB_I2C_P12V_SW_VRM_ALERT_R_N",
+        "LineName": "LPDB_I2C_P12V_SW_VRM_ALERT_R_N",
+        "EventMon": "BOTH",
+        "Targets": {
+            "INIT_LOW": ["power-rail-assert-log@Anacapa_PDB-LPDB_I2C_P12V_SW_VRM_ALERT_R_N.service"],
+            "FALLING":  ["power-rail-assert-log@Anacapa_PDB-LPDB_I2C_P12V_SW_VRM_ALERT_R_N.service"],
+            "RISING":   ["power-rail-deassert-log@Anacapa_PDB-LPDB_I2C_P12V_SW_VRM_ALERT_R_N.service"]
+        },
+        "Continue": true
+    },
+    {
+        "Name": "LPDB_PWRGD_P50V_HSC5_SYS_R",
+        "LineName": "LPDB_PWRGD_P50V_HSC5_SYS_R",
+        "EventMon": "BOTH",
+        "Targets": {
+            "INIT_LOW": ["power-rail-assert-log@Anacapa_PDB-LPDB_PWRGD_P50V_HSC5_SYS_R.service"],
+            "FALLING":  ["power-rail-assert-log@Anacapa_PDB-LPDB_PWRGD_P50V_HSC5_SYS_R.service"],
+            "RISING":   ["power-rail-deassert-log@Anacapa_PDB-LPDB_PWRGD_P50V_HSC5_SYS_R.service"]
+        },
+        "Continue": true
+    },
+    {
+        "Name": "LPDB_PG_P3V3_R",
+        "LineName": "LPDB_PG_P3V3_R",
+        "EventMon": "BOTH",
+        "Targets": {
+            "INIT_LOW": ["power-rail-assert-log@Anacapa_PDB-LPDB_PG_P3V3_R.service"],
+            "FALLING":  ["power-rail-assert-log@Anacapa_PDB-LPDB_PG_P3V3_R.service"],
+            "RISING":   ["power-rail-deassert-log@Anacapa_PDB-LPDB_PG_P3V3_R.service"]
+        },
+        "Continue": true
+    },
+    {
+        "Name": "FM_BIOS_POST_CMPLT_R_N",
+        "LineName": "FM_BIOS_POST_CMPLT_R_N",
+        "EventMon": "BOTH",
+        "Targets": {
+            "RISING": [
+                "deassert-post-end.service"
+            ],
+            "FALLING": [
+                "assert-post-end.service"
+            ]
+        },
+        "Continue": true
+    },
+    {
+        "Name": "HPM_PWR_FAIL",
+        "LineName": "HPM_PWR_FAIL",
+        "EventMon": "RISING",
+        "Targets": {
+            "RISING":   ["hpm-power-fault@HPM_PWR_FAIL.service"]
+        },
+        "Continue": true
+    },
+    {
+        "Name": "CPU_THERMTRIP_ASSERT",
+        "LineName": "CPU_THERMTRIP_ASSERT",
+        "EventMon": "BOTH",
+        "Targets": {
+            "INIT_HIGH": ["thermal-event-logger@CPU_THERMTRIP_ASSERT:assert.service"],
+            "FALLING":  ["thermal-event-logger@CPU_THERMTRIP_ASSERT:deassert.service"],
+            "RISING":   ["thermal-event-logger@CPU_THERMTRIP_ASSERT:assert.service"]
+        },
+        "Continue": true
+    },
+    {
+        "Name": "AMC_THERMTRIP_ASSERT",
+        "LineName": "AMC_THERMTRIP_ASSERT",
+        "EventMon": "BOTH",
+        "Targets": {
+            "INIT_HIGH": ["thermal-event-logger@AMC_THERMTRIP_ASSERT:assert.service"],
+            "FALLING":  ["thermal-event-logger@AMC_THERMTRIP_ASSERT:deassert.service"],
+            "RISING":   ["thermal-event-logger@AMC_THERMTRIP_ASSERT:assert.service"]
+        },
+        "Continue": true
+    },
+    {
+        "Name": "LPDB_P50V_FAN0_R2_PG",
+        "LineName": "LPDB_P50V_FAN0_R2_PG",
+        "EventMon": "BOTH",
+        "Targets": {
+        "INIT_LOW": ["fan-pg-event-logger@LPDB_P50V_FAN0_R2_PG:assert.service"],
+        "FALLING": ["fan-pg-event-logger@LPDB_P50V_FAN0_R2_PG:assert.service"],
+        "RISING": ["fan-pg-event-logger@LPDB_P50V_FAN0_R2_PG:deassert.service"]
+        },
+        "Continue": true
+    },
+    {
+        "Name": "LPDB_P50V_FAN1_R2_PG",
+        "LineName": "LPDB_P50V_FAN1_R2_PG",
+        "EventMon": "BOTH",
+        "Targets": {
+            "INIT_LOW": ["fan-pg-event-logger@LPDB_P50V_FAN1_R2_PG:assert.service"],
+            "FALLING":  ["fan-pg-event-logger@LPDB_P50V_FAN1_R2_PG:assert.service"],
+            "RISING":   ["fan-pg-event-logger@LPDB_P50V_FAN1_R2_PG:deassert.service"]
+        },
+        "Continue": true
+    },
+    {
+        "Name": "LPDB_P50V_FAN2_R2_PG",
+        "LineName": "LPDB_P50V_FAN2_R2_PG",
+        "EventMon": "BOTH",
+        "Targets": {
+            "INIT_LOW": ["fan-pg-event-logger@LPDB_P50V_FAN2_R2_PG:assert.service"],
+            "FALLING":  ["fan-pg-event-logger@LPDB_P50V_FAN2_R2_PG:assert.service"],
+            "RISING":   ["fan-pg-event-logger@LPDB_P50V_FAN2_R2_PG:deassert.service"]
+        },
+        "Continue": true
+    },
+    {
+        "Name": "LPDB_P50V_FAN3_R2_PG",
+        "LineName": "LPDB_P50V_FAN3_R2_PG",
+        "EventMon": "BOTH",
+        "Targets": {
+            "INIT_LOW": ["fan-pg-event-logger@LPDB_P50V_FAN3_R2_PG:assert.service"],
+            "FALLING":  ["fan-pg-event-logger@LPDB_P50V_FAN3_R2_PG:assert.service"],
+            "RISING":   ["fan-pg-event-logger@LPDB_P50V_FAN3_R2_PG:deassert.service"]
+        },
+        "Continue": true
+    },
+    {
+        "Name": "LPDB_P50V_FAN4_R2_PG",
+        "LineName": "LPDB_P50V_FAN4_R2_PG",
+        "EventMon": "BOTH",
+        "Targets": {
+            "INIT_LOW": ["fan-pg-event-logger@LPDB_P50V_FAN4_R2_PG:assert.service"],
+            "FALLING":  ["fan-pg-event-logger@LPDB_P50V_FAN4_R2_PG:assert.service"],
+            "RISING":   ["fan-pg-event-logger@LPDB_P50V_FAN4_R2_PG:deassert.service"]
+        },
+        "Continue": true
+    },
+    {
+        "Name": "RPDB_P50V_FAN5_R2_PG",
+        "LineName": "RPDB_P50V_FAN5_R2_PG",
+        "EventMon": "BOTH",
+        "Targets": {
+            "INIT_LOW": ["fan-pg-event-logger@RPDB_P50V_FAN5_R2_PG:assert.service"],
+            "FALLING":  ["fan-pg-event-logger@RPDB_P50V_FAN5_R2_PG:assert.service"],
+            "RISING":   ["fan-pg-event-logger@RPDB_P50V_FAN5_R2_PG:deassert.service"]
+        },
+        "Continue": true
+    },
+    {
+        "Name": "RPDB_P50V_FAN6_R2_PG",
+        "LineName": "RPDB_P50V_FAN6_R2_PG",
+        "EventMon": "BOTH",
+        "Targets": {
+            "INIT_LOW": ["fan-pg-event-logger@RPDB_P50V_FAN6_R2_PG:assert.service"],
+            "FALLING":  ["fan-pg-event-logger@RPDB_P50V_FAN6_R2_PG:assert.service"],
+            "RISING":   ["fan-pg-event-logger@RPDB_P50V_FAN6_R2_PG:deassert.service"]
+        },
+        "Continue": true
+    },
+    {
+        "Name": "RPDB_P50V_FAN7_R2_PG",
+        "LineName": "RPDB_P50V_FAN7_R2_PG",
+        "EventMon": "BOTH",
+        "Targets": {
+            "INIT_LOW": ["fan-pg-event-logger@RPDB_P50V_FAN7_R2_PG:assert.service"],
+            "FALLING":  ["fan-pg-event-logger@RPDB_P50V_FAN7_R2_PG:assert.service"],
+            "RISING":   ["fan-pg-event-logger@RPDB_P50V_FAN7_R2_PG:deassert.service"]
+        },
+        "Continue": true
+    },
+    {
+        "Name": "RPDB_P50V_FAN8_R2_PG",
+        "LineName": "RPDB_P50V_FAN8_R2_PG",
+        "EventMon": "BOTH",
+        "Targets": {
+            "INIT_LOW": ["fan-pg-event-logger@RPDB_P50V_FAN8_R2_PG:assert.service"],
+            "FALLING":  ["fan-pg-event-logger@RPDB_P50V_FAN8_R2_PG:assert.service"],
+            "RISING":   ["fan-pg-event-logger@RPDB_P50V_FAN8_R2_PG:deassert.service"]
+        },
+        "Continue": true
+    },
+    {
+        "Name": "EDSFF_BOOT_FLT",
+        "LineName": "EDSFF_BOOT_FLT",
+        "EventMon": "BOTH",
+        "Targets": {
+            "INIT_HIGH": ["power-rail-assert-log@Anacapa_MB-EDSFF_BOOT_FLT.service"],
+            "RISING":    ["power-rail-assert-log@Anacapa_MB-EDSFF_BOOT_FLT.service"],
+            "FALLING":   ["power-rail-deassert-log@Anacapa_MB-EDSFF_BOOT_FLT.service"]
+        },
+        "Continue": true
+    },
+    {
+        "Name": "L_EDSFF0_FLT",
+        "LineName": "L_EDSFF0_FLT",
+        "EventMon": "BOTH",
+        "Targets": {
+            "INIT_HIGH": ["power-rail-assert-log@Anacapa_MB-L_EDSFF0_FLT.service"],
+            "RISING":    ["power-rail-assert-log@Anacapa_MB-L_EDSFF0_FLT.service"],
+            "FALLING":   ["power-rail-deassert-log@Anacapa_MB-L_EDSFF0_FLT.service"]
+        },
+        "Continue": true
+    },
+    {
+        "Name": "L_EDSFF1_FLT",
+        "LineName": "L_EDSFF1_FLT",
+        "EventMon": "BOTH",
+        "Targets": {
+            "INIT_HIGH": ["power-rail-assert-log@Anacapa_MB-L_EDSFF1_FLT.service"],
+            "RISING":    ["power-rail-assert-log@Anacapa_MB-L_EDSFF1_FLT.service"],
+            "FALLING":   ["power-rail-deassert-log@Anacapa_MB-L_EDSFF1_FLT.service"]
+        },
+        "Continue": true
+    },
+    {
+        "Name": "R_EDSFF2_FLT",
+        "LineName": "R_EDSFF2_FLT",
+        "EventMon": "BOTH",
+        "Targets": {
+            "INIT_HIGH": ["power-rail-assert-log@Anacapa_MB-R_EDSFF2_FLT.service"],
+            "RISING":    ["power-rail-assert-log@Anacapa_MB-R_EDSFF2_FLT.service"],
+            "FALLING":   ["power-rail-deassert-log@Anacapa_MB-R_EDSFF2_FLT.service"]
+        },
+        "Continue": true
+    },
+    {
+        "Name": "R_EDSFF3_FLT",
+        "LineName": "R_EDSFF3_FLT",
+        "EventMon": "BOTH",
+        "Targets": {
+            "INIT_HIGH": ["power-rail-assert-log@Anacapa_MB-R_EDSFF3_FLT.service"],
+            "RISING":    ["power-rail-assert-log@Anacapa_MB-R_EDSFF3_FLT.service"],
+            "FALLING":   ["power-rail-deassert-log@Anacapa_MB-R_EDSFF3_FLT.service"]
+        },
+        "Continue": true
+    },
+    {
+        "Name": "PRSNT_EDSFF_BOOT",
+        "LineName": "PRSNT_EDSFF_BOOT_N",
+        "EventMon": "BOTH",
+        "Continue": true,
+        "Targets": {
+            "FALLING": ["rescan-fru-device@PRSNT_EDSFF_BOOT.service"],
+            "RISING": ["rescan-fru-device@PRSNT_EDSFF_BOOT.service"]
+        }
+    },
+    {
+        "Name": "L_PRSNT_EDSFF0",
+        "LineName": "L_PRSNT_EDSFF0_N",
+        "EventMon": "BOTH",
+        "Continue": true,
+        "Targets": {
+            "FALLING": ["rescan-fru-device@L_PRSNT_EDSFF0.service"],
+            "RISING": ["rescan-fru-device@L_PRSNT_EDSFF0.service"]
+        }
+    },
+    {
+        "Name": "L_PRSNT_EDSFF1",
+        "LineName": "L_PRSNT_EDSFF1_N",
+        "EventMon": "BOTH",
+        "Continue": true,
+        "Targets": {
+            "FALLING": ["rescan-fru-device@L_PRSNT_EDSFF1.service"],
+            "RISING": ["rescan-fru-device@L_PRSNT_EDSFF1.service"]
+        }
+    },
+    {
+        "Name": "R_PRSNT_EDSFF2",
+        "LineName": "R_PRSNT_EDSFF2_N",
+        "EventMon": "BOTH",
+        "Continue": true,
+        "Targets": {
+            "FALLING": ["rescan-fru-device@R_PRSNT_EDSFF2.service"],
+            "RISING": ["rescan-fru-device@R_PRSNT_EDSFF2.service"]
+        }
+    },
+    {
+        "Name": "R_PRSNT_EDSFF3",
+        "LineName": "R_PRSNT_EDSFF3_N",
+        "EventMon": "BOTH",
+        "Continue": true,
+        "Targets": {
+            "FALLING": ["rescan-fru-device@R_PRSNT_EDSFF3.service"],
+            "RISING": ["rescan-fru-device@R_PRSNT_EDSFF3.service"]
+        }
+    },
+    {
+        "Name": "L_PRSNT_B_FENIC",
+        "LineName": "L_PRSNT_B_FENIC_R2_N",
+        "EventMon": "BOTH",
+        "Continue": true,
+        "Targets": {
+            "FALLING": ["rescan-fru-device@L_PRSNT_B_FENIC.service"],
+            "RISING": ["rescan-fru-device@L_PRSNT_B_FENIC.service"]
+        }
+    },
+    {
+        "Name": "L_PRSNT_B_BENIC0",
+        "LineName": "L_PRSNT_B_BENIC0_R2_N",
+        "EventMon": "BOTH",
+        "Continue": true,
+        "Targets": {
+            "FALLING": ["rescan-fru-device@L_PRSNT_B_BENIC0.service"],
+            "RISING": ["rescan-fru-device@L_PRSNT_B_BENIC0.service"]
+        }
+    },
+    {
+        "Name": "L_PRSNT_B_BENIC2",
+        "LineName": "L_PRSNT_B_BENIC2_R2_N",
+        "EventMon": "BOTH",
+        "Continue": true,
+        "Targets": {
+            "FALLING": ["rescan-fru-device@L_PRSNT_B_BENIC2.service"],
+            "RISING": ["rescan-fru-device@L_PRSNT_B_BENIC2.service"]
+        }
+    },
+    {
+        "Name": "R_PRSNT_B_BENIC0",
+        "LineName": "R_PRSNT_B_BENIC0_R2_N",
+        "EventMon": "BOTH",
+        "Continue": true,
+        "Targets": {
+            "FALLING": ["rescan-fru-device@R_PRSNT_B_BENIC0.service"],
+            "RISING": ["rescan-fru-device@R_PRSNT_B_BENIC0.service"]
+        }
+    },
+    {
+        "Name": "R_PRSNT_B_BENIC2",
+        "LineName": "R_PRSNT_B_BENIC2_R2_N",
+        "EventMon": "BOTH",
+        "Continue": true,
+        "Targets": {
+            "FALLING": ["rescan-fru-device@R_PRSNT_B_BENIC2.service"],
+            "RISING": ["rescan-fru-device@R_PRSNT_B_BENIC2.service"]
+        }
+    },
+    {
+        "Name": "PRSNT_NFC_BOARD",
+        "LineName": "PRSNT_NFC_BOARD_R",
+        "EventMon": "BOTH",
+        "Continue": true,
+        "Targets": {
+            "FALLING": ["rescan-fru-device@PRSNT_NFC_BOARD.service"],
+            "RISING": ["rescan-fru-device@PRSNT_NFC_BOARD.service"]
+        }
+    },
+    {
+        "Name": "AMC_BRD_PRSNT_CPLD",
+        "LineName": "AMC_BRD_PRSNT_CPLD_L",
+        "EventMon": "BOTH",
+        "Continue": true,
+        "Targets": {
+            "FALLING": ["rescan-fru-device@AMC_BRD_PRSNT_CPLD.service"],
+            "RISING": ["rescan-fru-device@AMC_BRD_PRSNT_CPLD.service"]
+        }
+    },
+    {
+        "Name": "PRSNT_L_BRIDGE",
+        "LineName": "PRSNT_L_BRIDGE_R",
+        "EventMon": "BOTH",
+        "Continue": true,
+        "Targets": {
+            "FALLING": ["rescan-fru-device@PRSNT_L_BRIDGE.service"],
+            "RISING": ["rescan-fru-device@PRSNT_L_BRIDGE.service"]
+        }
+    },
+    {
+        "Name": "PRSNT_R_BRIDGE",
+        "LineName": "PRSNT_R_BRIDGE_R",
+        "EventMon": "BOTH",
+        "Continue": true,
+        "Targets": {
+            "FALLING": ["rescan-fru-device@PRSNT_R_BRIDGE.service"],
+            "RISING": ["rescan-fru-device@PRSNT_R_BRIDGE.service"]
+        }
+    },
+    {
+        "Name": "PDB_L_PRSNT",
+        "LineName": "PDB_L_PRSNT_R_N",
+        "EventMon": "BOTH",
+        "Continue": true,
+        "Targets": {
+            "FALLING": ["rescan-fru-device@PDB_L_PRSNT.service"],
+            "RISING": ["rescan-fru-device@PDB_L_PRSNT.service"]
+        }
+    },
+    {
+        "Name": "AMC_FAIL",
+        "LineName": "AMC_FAIL",
+        "EventMon": "BOTH",
+        "Targets": {
+            "RISING": ["amc-boot-failure-logger@AMC_FAIL:assert.service"],
+            "FALLING": ["amc-boot-failure-logger@AMC_FAIL:deassert.service"],
+            "INIT_HIGH": ["amc-boot-failure-logger@AMC_FAIL:assert.service"],
+            "INIT_LOW": ["amc-boot-failure-logger@AMC_FAIL:deassert.service"]
         },
         "Continue": true
     }

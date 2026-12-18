@@ -1,3 +1,3 @@
-FILESEXTRAPATHS:prepend := "${THISDIR}/${PN}:"
-SRC_URI:append:ibm-ac-server = " file://witherspoon.cfg"
-SRC_URI:append:p10bmc = " file://p10bmc.cfg"
+FILESEXTRAPATHS:prepend := "${THISDIR}/${BPN}:"
+SRC_URI:append:ibm-ac-server = " file://ibm-ac-server.cfg"
+SRC_URI:append:ibm-enterprise = " file://ibm-enterprise.cfg"

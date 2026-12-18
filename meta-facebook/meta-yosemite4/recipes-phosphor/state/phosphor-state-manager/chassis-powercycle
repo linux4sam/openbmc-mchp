@@ -122,12 +122,11 @@ chassis-power-cycle()
     # Block until allowed
     while true; do
         if acquire_lock; then
-          break
+            break
         fi
         sleep 1
     done
     trap lock_cleanup EXIT
-    trap lock_cleanup SIGINT SIGTERM SIGHUP SIGQUIT
 
     if [ "$CHASSIS_ID" -le 8  ]
     then
@@ -183,10 +182,11 @@ chassis-power-cycle()
             # Wait for standby sensors to be ready
             sleep 2
             busctl set-property "$CHASSIS_BUS_NAME""$CHASSIS_ID" "$CHASSIS_OBJ_PATH""$CHASSIS_ID" "$CHASSIS_INTF_NAME" "$CHASSIS_PROPERTY_NAME" s "$CHASSIS_ON_PROPERTY"
-            /usr/libexec/phosphor-state-manager/wait-until-mctp-connection-done "$CHASSIS_ID" && systemctl restart "phosphor-discover-system-state@$CHASSIS_ID.service"
+            /usr/libexec/phosphor-state-manager/wait-until-mctp-connection-done "$CHASSIS_ID"
+            systemctl restart "phosphor-discover-system-state@$CHASSIS_ID.service"
+            systemctl --no-block restart "log-chassis-powercycle-sel@$CHASSIS_ID.service"
             msg="Chassis$CHASSIS_ID is AC power on"
             echo "${msg}"
-            lock_cleanup
             exit 0;
         else
             # Set host state to off
@@ -195,26 +195,24 @@ chassis-power-cycle()
             msg="Chassis$CHASSIS_ID AC power cycle failed, Chassis$CHASSIS_ID is AC power off"
             echo "${msg}"
             add_sel "${msg}" "Error"
-            lock_cleanup
             exit 1;
         fi
     fi
 
     echo "Invalid slot id"
-    lock_cleanup
     exit 1;
 }
 
 sled-cycle()
 {
-    # Remount file system as read-only before doing sled cycle
-    if ! /usr/libexec/phosphor-static-norootfs-init/remount-filesystem-readonly; then
-        msg="Failed to remount /run/mnt-persist as read-only"
+    # Detach file system before doing sled cycle
+    if ! /usr/libexec/phosphor-static-norootfs-init/umount-filesystem; then
+        msg="Failed to unmount /run/mnt-persist"
         echo "${msg}"
         add_sel "${msg}" "Error"
     else
-        # If the remount is succesful, add_sel will fail so we can't log this
-        echo "Succeeded to remount /run/mnt-persist as read-only"
+        # If the detach is succesful, add_sel will fail so we can't log this
+        echo "Succeeded to detach /run/mnt-persist"
     fi
 
     if [ -z "$MANAGEMENT_BOARD_VERSION" ]; then
@@ -242,11 +240,17 @@ else
     add_sel "${msg}" "Info"
     exec 300>"$slot_power_control_lock"
     if ! flock -n 300 ; then
-        echo "Chassis $CHASSIS_ID is currently running a power control operation, skipping."
-        msg="Execute chassis$CHASSIS_ID AC cycle fail, power control is operating"
-        add_sel "${msg}" "Error"
-        exit 1
+        msg="Wait power control flock release for chassis$CHASSIS_ID AC cycle"
+        echo "${msg}"
+        add_sel "${msg}" "Info"
+        if ! flock -w 300 300 ; then
+            echo "Chassis $CHASSIS_ID power control operation did not finish in 300s, skipping."
+            msg="Execute chassis$CHASSIS_ID AC cycle fail, power control is operating"
+            add_sel "${msg}" "Error"
+            exit 1
+        fi
     fi
+    systemctl stop "log-chassis-powercycle-sel@$CHASSIS_ID.service"
     echo "Starting chassis$1 AC power cycle"
     chassis-power-cycle "$1"
 fi

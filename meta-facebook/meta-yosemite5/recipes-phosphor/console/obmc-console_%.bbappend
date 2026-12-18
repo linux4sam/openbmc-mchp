@@ -1,7 +1,5 @@
-FILESEXTRAPATHS:prepend := "${THISDIR}/${PN}:"
+FILESEXTRAPATHS:prepend := "${THISDIR}/${BPN}:"
 RDEPENDS:${PN}:append = " bash"
-
-inherit obmc-phosphor-systemd
 
 SRC_URI:append = " \
     file://server.ttyS3.conf \

@@ -1,17 +1,15 @@
 SUMMARY = "Initial bootstrap for AT91 ARM MPUs"
-DESCRIPTION = " \
-        at91bootstrap is the second-level bootloader for Microchip \
-        AT91 SoCs. It provides a set of algorithms to manage the   \
-        hardware initialization and to download the main           \
-        application (or a third-level bootloader) from specified   \
-        boot media to main memory and start it.                    \
+DESCRIPTION = "\
+    at91bootstrap is the second-level bootloader for Microchip \
+    AT91 SoCs. It provides a set of algorithms to manage the   \
+    hardware initialization and to download the main           \
+    application (or a third-level bootloader) from specified   \
+    boot media to main memory and start it.                    \
 "
 AUTHOR = "Microchip Technology"
 HOMEPAGE = "https://www.linux4sam.org/bin/view/Linux4SAM/AT91Bootstrap"
 BUGTRACKER = "https://github.com/linux4sam/at91bootstrap/issues"
 SECTION = "bootloaders"
-LICENSE = "MICROCHIP"
-LIC_FILES_CHKSUM = "file://main.c;endline=27;md5=42f86d2f6fd17d1221c5c651b487a07f"
 
 inherit cml1 deploy
 
@@ -39,7 +37,10 @@ AT91BOOTSTRAP_CONFIG:sama7g5ek-sd ??= "${AT91BOOTSTRAP_MACHINE}-bsrsd_uboot"
 AT91BOOTSTRAP_CONFIG:sama7g5ek-optee-sd ??= "${AT91BOOTSTRAP_MACHINE}-opteesd_uboot"
 AT91BOOTSTRAP_CONFIG:sama7g5ek-emmc ??= "${AT91BOOTSTRAP_MACHINE}-bsremmc_uboot"
 AT91BOOTSTRAP_CONFIG:sama7g5ek-ospi ??= "${AT91BOOTSTRAP_MACHINE}df_qspi_uboot"
+AT91BOOTSTRAP_CONFIG:sama7g54-curiosity-pro-sd ??= "${AT91BOOTSTRAP_MACHINE}-bsrsd_uboot"
+AT91BOOTSTRAP_CONFIG:sama7g54-curiosity-pro ??= "${AT91BOOTSTRAP_MACHINE}-bsrnf_uboot"
 AT91BOOTSTRAP_CONFIG:sam9x60-curiosity-sd ??= "${AT91BOOTSTRAP_MACHINE}sd_uboot"
+AT91BOOTSTRAP_CONFIG:sam9x60-curiosity-pro-sd ??= "${AT91BOOTSTRAP_MACHINE}sd_uboot"
 AT91BOOTSTRAP_CONFIG:sam9x75-curiosity-sd ??= "${AT91BOOTSTRAP_MACHINE}sd_uboot"
 AT91BOOTSTRAP_CONFIG:sam9x75-curiosity-pro-sd ??= "${AT91BOOTSTRAP_MACHINE}sd_uboot"
 AT91BOOTSTRAP_CONFIG:sam9x75eb-sd ??= "${AT91BOOTSTRAP_MACHINE}sd_uboot"
@@ -64,7 +65,9 @@ AT91BOOTSTRAP_LOAD:sama7g5ek-sd ??= "sdboot-uboot"
 AT91BOOTSTRAP_LOAD:sama7g5ek-optee-sd ??= "sdboot-uboot"
 AT91BOOTSTRAP_LOAD:sama7g5ek-emmc ??= "sdboot-uboot"
 AT91BOOTSTRAP_LOAD:sama7g5ek-ospi ??= "dataflashboot-uboot"
+AT91BOOTSTRAP_LOAD:sama7g54-curiosity-pro-sd ??= "sdboot-uboot"
 AT91BOOTSTRAP_LOAD:sam9x60-curiosity-sd ??= "sdboot-uboot"
+AT91BOOTSTRAP_LOAD:sam9x60-curiosity-pro-sd ??= "sdboot-uboot"
 AT91BOOTSTRAP_LOAD:sam9x75-curiosity-sd ??= "sdboot-uboot"
 AT91BOOTSTRAP_LOAD:sam9x75-curiosity-pro-sd ??= "sdboot-uboot"
 AT91BOOTSTRAP_LOAD:sam9x75eb-sd ??= "sdboot-uboot"
@@ -75,8 +78,6 @@ AT91BOOTSTRAP_SUFFIX ?= "bin"
 AT91BOOTSTRAP_IMAGE ?= "${AT91BOOTSTRAP_MACHINE}-${AT91BOOTSTRAP_LOAD}-${PV}.${AT91BOOTSTRAP_SUFFIX}"
 AT91BOOTSTRAP_BINARY ?= "at91bootstrap.${AT91BOOTSTRAP_SUFFIX}"
 AT91BOOTSTRAP_SYMLINK ?= "at91bootstrap-${AT91BOOTSTRAP_MACHINE}.${AT91BOOTSTRAP_SUFFIX}"
-
-EXTRA_OEMAKE = 'CROSS_COMPILE=${TARGET_PREFIX} CC="${TARGET_PREFIX}gcc ${TOOLCHAIN_OPTIONS}"'
 
 do_configure() {
     # Copy board defconfig to .config if .config does not exist. This

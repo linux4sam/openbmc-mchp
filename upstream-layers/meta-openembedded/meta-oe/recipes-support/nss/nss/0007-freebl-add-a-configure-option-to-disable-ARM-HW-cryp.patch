@@ -1,0 +1,36 @@
+From c36282f11d9714502c82d290e968634c1e8b0db6 Mon Sep 17 00:00:00 2001
+From: Alexander Kanavin <alex.kanavin@gmail.com>
+Date: Wed, 18 Dec 2019 12:29:50 +0100
+Subject: [PATCH] freebl: add a configure option to disable ARM HW crypto
+
+Not all current hardware supports it, particularly anything
+prior to armv8 does not.
+
+Upstream-Status: Pending
+
+Signed-off-by: Alexander Kanavin <alex.kanavin@gmail.com>
+---
+ nss/lib/freebl/Makefile | 3 +++
+ 1 file changed, 3 insertions(+)
+
+diff --git a/nss/lib/freebl/Makefile b/nss/lib/freebl/Makefile
+index 22977e1..febe407 100644
+--- a/nss/lib/freebl/Makefile
++++ b/nss/lib/freebl/Makefile
+@@ -142,6 +142,8 @@ endif
+         endif
+     endif
+ endif
++ifdef NSS_USE_ARM_HW_CRYPTO
++    DEFINES += -DNSS_USE_ARM_HW_CRYPTO
+ ifeq ($(CPU_ARCH),aarch64)
+     # CC_IS_GCC covers clang too; the Arm crypto extension intrinsics need one
+     # or the other.
+@@ -214,6 +216,7 @@ endif
+         endif
+     endif
+ endif
++endif
+ 
+ ifeq (,$(filter-out WINNT,$(OS_TARGET)))
+ ifndef USE_64

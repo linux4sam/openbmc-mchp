@@ -43,15 +43,20 @@ mac_to_eui48() {
 mac_to_eui64() {
   local mac_bytes=()
   mac_to_bytes mac_bytes "$1" || return
+  mid_byte1="$2"
+  mid_byte2="$3"
+  [[ -z "$mid_byte1" ]] && mid_byte1="0xff"
+  [[ -z "$mid_byte2" ]] && mid_byte2="0xfe"
 
   # Using EUI-64 conversion rules, create the suffix bytes from MAC bytes
   # Invert bit-1 of the first byte, and insert 0xfffe in the middle.
+  # Also support customized mid bytes.
   # shellcheck disable=SC2034
   local suffix_bytes=(
     0 0 0 0 0 0 0 0
     $((mac_bytes[0] ^ 2))
     "${mac_bytes[@]:1:2}"
-    $((0xff)) $((0xfe))
+    $(( mid_byte1 )) $(( mid_byte2 ))
     "${mac_bytes[@]:3:3}"
   )
 
@@ -164,20 +169,21 @@ ip_bytes_to_str() {
     printf '%d.%d.%d.%d\n' "${bytes[@]}"
   elif (( "${#bytes[@]}" == 16 )); then
     # Track the starting position of the longest run of 0 hextets (2 bytes)
-    local longest_i=0
-    # Track the size of the longest run of 0 hextets
-    local longest_s=0
+    local longest_i=16
+    # Track the size of the longest run of 0 hextets (must be > 2 bytes,
+    # i.e. at least 2 consecutive zero hextets, per RFC 5952 section 4.2.2)
+    local longest_s=2
     # The index of the first 0 byte in the current run of zeros
     local first_zero=0
     local i
-    # Find the location of the longest run of zero hextets, preferring same
-    # size runs later in the address.
+    # Find the location of the longest run of zero hextets, preferring the
+    # first run on ties per RFC 5952 section 4.2.3.
     for (( i=0; i<=16; i+=2 )); do
       # Terminate the run of zeros if we are at the end of the array or
       # have a non-zero hextet
       if (( i == 16 || bytes[i] != 0 || bytes[$((i+1))] != 0 )); then
         local s=$((i - first_zero))
-        if (( s >= longest_s )); then
+        if (( s > longest_s )); then
           longest_i=$first_zero
           longest_s=$s
         fi
@@ -283,6 +289,29 @@ ip_pfx_concat() {
 ip_pfx_to_cidr() {
   [[ "$1" =~ ^[0-9a-fA-F:.]+/([0-9]+)$ ]] || return
   echo "${BASH_REMATCH[1]}"
+}
+
+# Checks whether two addresses share their first bits.
+# Arguments:
+#   $1: First address
+#   $2: Second address
+#   $3: Number of leading bits to compare, e.g. 64 for the same /64
+# Returns 0 if they match, 1 if they don't or are of different families and
+# 2 if an address is invalid or the length is too long.
+ip_same_pfx() {
+  local a_bytes=() b_bytes=()
+  ip_to_bytes a_bytes "$1" || return 2
+  ip_to_bytes b_bytes "$2" || return 2
+  local bits="$3"
+  [[ $bits =~ ^[0-9]+$ ]] && (( bits <= ${#a_bytes[@]} * 8 )) || return 2
+  (( ${#a_bytes[@]} == ${#b_bytes[@]} )) || return 1
+  local i
+  for (( i = 0; i < bits / 8; ++i )); do
+    (( a_bytes[i] == b_bytes[i] )) || return 1
+  done
+  (( bits % 8 == 0 )) && return 0
+  local mask=$(( (0xff << (8 - bits % 8)) & 0xff ))
+  (( (a_bytes[i] & mask) == (b_bytes[i] & mask) )) || return 1
 }
 
 normalize_ip() {

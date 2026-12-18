@@ -9,13 +9,16 @@ DEPENDS += "libtinyxml2"
 DEPENDS += "sdbusplus"
 DEPENDS += "phosphor-logging"
 DEPENDS += "cli11"
-SRCREV = "85e956a9432577ae2a205f608cb18bc83311ce5c"
+SRCREV = "14658a9854eeda1def8ea95863dabf4c6f3d833a"
 PV = "1.0+git${SRCPV}"
 PR = "r1"
 
 SRC_URI = "git://github.com/openbmc/phosphor-objmgr;branch=master;protocol=https"
 
-PACKAGECONFIG ??= ""
+PACKAGECONFIG ??= " \
+        mappertool \
+        "
+PACKAGECONFIG[mappertool] = "-Dmappertool=enabled,-Dmappertool=disabled"
 PACKAGECONFIG[unit-failure-monitor] = "-Dunit-failure-monitor=enabled,-Dunit-failure-monitor=disabled,,"
 
 SYSTEMD_SERVICE:${PN} += " \
@@ -23,7 +26,6 @@ SYSTEMD_SERVICE:${PN} += " \
         mapper-subtree-remove@.service \
         xyz.openbmc_project.ObjectMapper.service \
         "
-S = "${WORKDIR}/git"
 
 inherit meson pkgconfig systemd
 

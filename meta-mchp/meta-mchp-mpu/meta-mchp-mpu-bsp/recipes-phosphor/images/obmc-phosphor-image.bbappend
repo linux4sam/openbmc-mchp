@@ -1,44 +1,17 @@
 inherit image_types_mchp
 
-# WKS mmcblk substitution
-python do_prepare_wks() {
-    import os
-
-    # Find the .wks.in template in BBPATH
-    src = bb.utils.which(d.getVar('BBPATH'), 'scripts/lib/wic/canned-wks/sdimage-obmc.wks.in')
-    if not src or not os.path.exists(src):
-        bb.fatal("Could not find scripts/lib/wic/canned-wks/sdimage-obmc.wks.in in BBPATH")
-
-    # Write the output to the same directory as the template
-    dst = os.path.join(os.path.dirname(src), 'sdimage-obmc.wks')
-
-    # Get variables from the build environment
-    mmc_dev = d.getVar('MMC_DEV')
-    boot_size_mb = d.getVar('BOOT_PARTITION_SIZE_MB')
-    rofs_size_mb = d.getVar('ROFS_PARTITION_SIZE_MB')
-    rwfs_size_mb = d.getVar('RWFS_PARTITION_SIZE_MB')
-
-    # Validate required variables
-    if not mmc_dev:
-        bb.fatal("MMC_DEV variable is not set")
-    if not boot_size_mb or not rofs_size_mb or not rwfs_size_mb:
-        bb.fatal("Partition size variables (BOOT_PARTITION_SIZE_MB, ROFS_PARTITION_SIZE_MB, RWFS_PARTITION_SIZE_MB) are not set")
-
-    # Read the template file
-    with open(src, 'r') as f:
-        content = f.read()
-
-    # Replace placeholders with actual values
-    content = content.replace('@MMC_DEV@', mmc_dev)
-    content = content.replace('@BOOT_PARTITION_SIZE_MB@', boot_size_mb)
-    content = content.replace('@ROFS_PARTITION_SIZE_MB@', rofs_size_mb)
-    content = content.replace('@RWFS_PARTITION_SIZE_MB@', rwfs_size_mb)
-
-    # Write the updated content to the destination file
-    with open(dst, 'w') as f:
-        f.write(content)
+# sdimage-obmc.wks.in is expanded by image_types_wic.bbclass, which silently
+# drops unset variables. Check them before the partition layout is written.
+python do_check_obmc_wks_vars() {
+    for var in ('MMC_DEV', 'BOOT_PARTITION_SIZE_MB', 'ROFS_PARTITION_SIZE_MB', 'RWFS_PARTITION_SIZE_MB'):
+        if not d.getVar(var):
+            bb.fatal("%s is not set; it is required by sdimage-obmc.wks.in" % var)
 }
-addtask do_prepare_wks before do_image_wic
+do_check_obmc_wks_vars[vardeps] += "MMC_DEV BOOT_PARTITION_SIZE_MB ROFS_PARTITION_SIZE_MB RWFS_PARTITION_SIZE_MB"
+python () {
+    if d.getVar('WKS_FILE') == 'sdimage-obmc.wks.in' and 'wic' in (d.getVar('IMAGE_FSTYPES') or '').split():
+        bb.build.addtask('do_check_obmc_wks_vars', 'do_image_wic', 'do_rootfs', d)
+}
 
 # /Boot fstab line if not already existing
 python do_rootfs:append() {

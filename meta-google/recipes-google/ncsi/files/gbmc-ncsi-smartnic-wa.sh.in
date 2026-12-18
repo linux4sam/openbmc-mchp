@@ -15,35 +15,42 @@
 
 [[ "$1" != "@NCSI_IF@" ]] && exit 0
 
+# shellcheck source=meta-google/recipes-google/networking/gbmc-net-common/gbmc-net-lib.sh
+source /usr/share/gbmc-net-lib.sh || exit
+
+# shellcheck disable=SC2034
 HAS_DHCRELAY='@GBMC_DHCP_RELAY@'
 
-if [ "$HAS_DHCRELAY" = 1 ]; then
-  # Remove the source relay port from the relay, bringing it back to run on
-  # the default port 547. Our relays don't support the source port option needed
-  # to run on 3967 for our legacy NICs.
-  echo 'RP_FLAG=' >/run/gbmc-ncsi-dhcrelay.env
-  systemctl reset-failed gbmc-ncsi-dhcrelay
-  systemctl restart --no-block gbmc-ncsi-dhcrelay
+echo "Configuring NCSI SmartNIC workaround for @NCSI_IF@" >&2
+if ! grep -qxF '@NCSI_IF@' /run/gbmc-br-dhcp-intfs 2>/dev/null; then
+  dhcp_intfs="$(cat /run/gbmc-br-dhcp-intfs 2>/dev/null)"
+  gbmc_net_write_if_changed "${dhcp_intfs:+$dhcp_intfs$'\n'}@NCSI_IF@" \
+    /run/gbmc-br-dhcp-intfs || true
 fi
-
-echo '@NCSI_IF@' >>/run/gbmc-br-dhcp-intfs
 if systemctl is-active --quiet gbmc-br-dhcp@gbmcbr; then
-  systemctl reset-failed gbmc-br-dhcp@@NCSI_IF@
+  systemctl reset-failed gbmc-br-dhcp@@NCSI_IF@ 2>/dev/null || true
   systemctl restart --no-block gbmc-br-dhcp@@NCSI_IF@
 fi
 
+gbmc_net_reload_queue_start
 read -r -d '' contents <<EOF
 table inet filter {
   chain ncsi_legacy_input {
-    udp dport {546,547} accept
+    udp dport 546 accept
   }
   chain ncsi_input {
     jump ncsi_gbmc_br_pub_input
   }
 }
 EOF
-rfile=/run/nftables/40-gbmc-ncsi-smartnic.rules
-mkdir -p "$(dirname "$rfile")"
-printf '%s' "$contents" >"$rfile"
-systemctl reset-failed nftables
-systemctl --no-block reload-or-restart nftables
+gbmc_net_write_if_changed "$contents" /run/nftables/40-gbmc-ncsi-smartnic.rules || true
+
+read -r -d '' contents <<EOF
+table inet filter {
+  chain ncsi_dhcrelay_output {
+    return
+  }
+}
+EOF
+gbmc_net_write_if_changed "$contents" /run/nftables/75-gbmc-ncsi-smartnic.rules || true
+gbmc_net_reload_queue_end

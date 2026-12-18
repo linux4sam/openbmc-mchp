@@ -1,9 +1,25 @@
 table inet filter {
     chain gbmc_br_dhcp_input {
-        type filter hook input priority 0; policy drop;
-        iifname != gbmcdhcp accept
         ip6 nexthdr icmpv6 accept
         icmp type echo-request accept
         udp dport 547 accept
+    }
+    chain gbmc_br_dhcp_input_policy {
+        jump gbmc_br_dhcp_input
+        drop
+    }
+    chain gbmc_in {
+        type filter hook input priority 0; policy accept;
+        iifname gbmcdhcp jump gbmc_br_dhcp_input_policy
+    }
+}
+table bridge filter {
+    # The bridge floods every multicast frame to gbmcbrdhcp too, so a ping
+    # flood to ff02::1 on gbmcbr gets copied into the DHCP veth and answered
+    # again from gbmcdhcp. The DHCP side has no use for multicast echoes, so
+    # drop them before the copy is made.
+    chain gbmc_br_dhcp_forward {
+        type filter hook forward priority 0; policy accept;
+        oifname gbmcbrdhcp meta pkttype multicast icmpv6 type echo-request drop
     }
 }

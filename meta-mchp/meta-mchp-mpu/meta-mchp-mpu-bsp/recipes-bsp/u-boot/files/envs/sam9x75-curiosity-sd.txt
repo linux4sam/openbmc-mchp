@@ -9,7 +9,7 @@ at91_prepare_bootargs=test -n $at91_video_bootargs && setenv bootargs ${bootargs
 at91_prepare_display_overlay=test -n $display_var && setenv at91_overlays_config ${at91_overlays_config}'#'${display_var}
 
 bootside=a
-bootargs=console=ttyS0,115200 rw rootfstype=ext4 rootwait atmel.pm_modes=standby,ulp0 cma=128m
+bootargs=console=ttyS0,115200 rw rootfstype=ext4 rootwait atmel.pm_modes=standby,ulp0 cma=128m TERM=dumb
 
 boota=setenv bootpart 2; setenv rootfs rofs-a; run bootcmd2
 bootb=setenv bootpart 3; setenv rootfs rofs-b; run bootcmd2

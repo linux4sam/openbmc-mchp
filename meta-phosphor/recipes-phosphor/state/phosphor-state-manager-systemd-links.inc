@@ -17,16 +17,16 @@ HOST_DEFAULT_TARGETS = " \
     obmc-host-force-warm-reboot@{}.target.requires/obmc-host-stop@{}.target \
     obmc-host-force-warm-reboot@{}.target.requires/phosphor-reboot-host@{}.service \
     obmc-host-warm-reboot@{}.target.requires/obmc-host-force-warm-reboot@{}.target \
+    obmc-chassis-poweron@{}.target.wants/phosphor-reset-host-recovery@{}.service \
+    obmc-chassis-poweroff@{}.target.wants/phosphor-clear-one-time@{}.service \
 "
 
 CHASSIS_DEFAULT_TARGETS = " \
-    obmc-chassis-poweron@{}.target.wants/phosphor-reset-host-recovery@{}.service \
     obmc-chassis-poweron@{}.target.requires/obmc-power-start@{}.service \
     obmc-chassis-poweron@{}.target.requires/phosphor-set-chassis-transition-to-on@{}.service \
     obmc-host-shutdown@{}.target.requires/obmc-chassis-poweroff@{}.target \
     obmc-chassis-poweroff@{}.target.requires/obmc-power-stop@{}.service \
     obmc-chassis-poweroff@{}.target.requires/obmc-powered-off@{}.service \
-    obmc-chassis-poweroff@{}.target.wants/phosphor-clear-one-time@{}.service \
     obmc-chassis-poweroff@{}.target.requires/phosphor-set-chassis-transition-to-off@{}.service \
     obmc-chassis-blackout@{}.target.wants/phosphor-reset-sensor-states@{}.service \
     obmc-chassis-powerreset@{}.target.requires/phosphor-reset-chassis-on@{}.service \
@@ -121,8 +121,12 @@ pkg_prerm:${PN}-chassis-check-power-status:append() {
     done
 }
 
+# On SMP enabled systems, only log power-on events for chassis 0.
+# Otherwise, log power-on events for all configured chassis instances.
+CHASSIS_POWERON_LOG_INSTANCES = "${@bb.utils.contains('PACKAGECONFIG', 'multi-chassis-smp', '0', d.getVar('OBMC_CHASSIS_INSTANCES'), d)}"
+
 pkg_postinst:${PN}-chassis-poweron-log:append() {
-    for i in ${OBMC_CHASSIS_INSTANCES};
+    for i in ${CHASSIS_POWERON_LOG_INSTANCES};
     do
         mkdir -p $D$systemd_system_unitdir/obmc-chassis-poweron@${i}.target.wants
         LINK="$D$systemd_system_unitdir/obmc-chassis-poweron@${i}.target.wants/phosphor-create-chassis-poweron-log@${i}.service"
@@ -132,7 +136,7 @@ pkg_postinst:${PN}-chassis-poweron-log:append() {
 }
 
 pkg_prerm:${PN}-chassis-poweron-log:append() {
-    for i in ${OBMC_CHASSIS_INSTANCES};
+    for i in ${CHASSIS_POWERON_LOG_INSTANCES};
     do
         LINK="$D$systemd_system_unitdir/obmc-chassis-poweron@${i}.target.wants/phosphor-create-chassis-poweron-log@${i}.service"
         rm $LINK

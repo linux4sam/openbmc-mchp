@@ -1,14 +1,13 @@
 FILESEXTRAPATHS:prepend := "${THISDIR}/phosphor-software-manager:"
-SRC_URI:append = " file://0001-obmc-flash-bmc-mchp-by-label.patch"
+SRC_URI:append = " file://0001-obmc-flash-bmc-mchp-by-label.patch \
+                   file://obmc-flash-mmc-mount-no-hostfw.conf \
+                 "
 
-# Pin SRCREV to ensure the patch applies to the correct version.
-# NOTE:
-# - This assignment overrides any SRCREV set in the base recipe or included .inc file
-#   (e.g., meta-phosphor/recipes-phosphor/flash/phosphor-software-manager.inc).
-# - The build will always use this specific git commit, regardless of changes upstream.
-# - If the SRCREV in the base recipe or .inc file changes and synchronization with upstream is desired,
-#   both this SRCREV and the patch must be updated to match the new source version.
-SRCREV = "4582afdbce795d464ec5757995aa831891a8f49c"
+# The patch applies to the SRCREV set in
+# meta-phosphor/recipes-phosphor/flash/phosphor-software-manager.inc
+# (checked at 2384c085). The SRCREV is not pinned here because the base
+# recipe's meson options follow that revision (e.g. spi-flash-software-update).
+# If a SRCREV bump breaks the patch, refresh the patch.
 
 # Add e2fsprogs to the build to include tune2fs
 DEPENDS += "e2fsprogs"
@@ -19,6 +18,12 @@ RDEPENDS_${PN} += "e2fsprogs-tune2fs"
 do_install:append() {
     # Substitute @MMC_DEV@ with the value from MMC_DEV in the installed script
     sed -i "s|@MMC_DEV@|${MMC_DEV}|g" ${D}${bindir}/obmc-flash-bmc
+
+    install -d ${D}${systemd_system_unitdir}/obmc-flash-mmc-mount.service.d
+    install -m 0644 ${UNPACKDIR}/obmc-flash-mmc-mount-no-hostfw.conf \
+        ${D}${systemd_system_unitdir}/obmc-flash-mmc-mount.service.d/
 }
+
+FILES:${PN}-updater-mmc += "${systemd_system_unitdir}/obmc-flash-mmc-mount.service.d"
 
 do_install[vardeps] += "MMC_DEV"

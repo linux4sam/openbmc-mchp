@@ -15,7 +15,7 @@ DEPENDS += " \
   systemd \
   phosphor-dbus-interfaces \
   "
-SRCREV = "5bafde6f7769e314feb7d091d50f20f6631fbb06"
+SRCREV = "4f4365433c65590e8ef9f7527e8553cd8d16a0f3"
 PACKAGECONFIG ??= ""
 PACKAGECONFIG[log-threshold] = "-Dlog-threshold=true,-Dlog-threshold=false,"
 PACKAGECONFIG[log-pulse] = "-Dlog-pulse=true,-Dlog-pulse=false,"
@@ -29,7 +29,6 @@ PV = "0.1+git${SRCPV}"
 SRC_URI = "git://github.com/openbmc/phosphor-sel-logger.git;protocol=https;branch=master"
 RDEPENDS:${PN} = "${@bb.utils.contains('PACKAGECONFIG', 'send-to-logger', '', 'rsyslog', d)}"
 
-S = "${WORKDIR}/git"
 FILES:${PN} += "${@bb.utils.contains('PACKAGECONFIG', 'send-to-logger', '', '${sysconfdir}/rsyslog.d/phosphor-sel-logger.conf', d)}"
 SYSTEMD_SERVICE:${PN} += "xyz.openbmc_project.Logging.IPMI.service"
 

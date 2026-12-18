@@ -4,7 +4,7 @@ SRC_URI:append = " \
     file://99-custom-journald.conf \
 "
 
-FILES:${PN} += " \
+FILES:${PN} += "\
     ${sysconfdir}/systemd/journald.conf.d/ \
 "
 

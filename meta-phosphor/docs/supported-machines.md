@@ -42,13 +42,18 @@ covered by [Jenkins](https://jenkins.openbmc.org/job/ci-openbmc/) CI testing.
   * fbdarwin
   * harma
   * minerva
+  * rainiera6
+  * rainiera7
+  * sanmiguel
   * santabarbara
   * tiogapass
   * ventura
   * ventura2
+  * ventura2a7
   * yosemite4
   * yosemite4n
   * yosemite5
+  * yosemite5a7
 * fii
   * kudo
   * mori
@@ -66,20 +71,22 @@ covered by [Jenkins](https://jenkins.openbmc.org/job/ci-openbmc/) CI testing.
   * romulus
   * sbp1
   * system1
-  * witherspoon
 * ieisystem
   * fp5280g3
   * nf5280m7
 * ingrasys
   * zaius
 * intel
-  * s2600wf
+  * avcrp
+  * jncrp
 * inventec
   * starscream
   * transformers
 * nvidia
   * gb200nvl-obmc
   * nvl32-obmc
+  * vr-c2-obmc
+  * vr-nvl-obmc
 * qualcomm
   * qcom-bmc-ast2600
 * quanta

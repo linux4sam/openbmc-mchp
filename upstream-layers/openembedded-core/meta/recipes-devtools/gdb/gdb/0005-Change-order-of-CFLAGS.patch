@@ -1,0 +1,26 @@
+From 31b6a49ee3b6dc394899224b960be84bb9f18064 Mon Sep 17 00:00:00 2001
+From: Khem Raj <raj.khem@gmail.com>
+Date: Sat, 30 Apr 2016 15:35:39 -0700
+Subject: [PATCH] Change order of CFLAGS
+
+Lets us override Werror if need be
+
+Upstream-Status: Inappropriate
+
+Signed-off-by: Khem Raj <raj.khem@gmail.com>
+---
+ gdbserver/Makefile.in | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/gdbserver/Makefile.in b/gdbserver/Makefile.in
+index e45c89dc..0fb61097 100644
+--- a/gdbserver/Makefile.in
++++ b/gdbserver/Makefile.in
+@@ -170,6 +170,7 @@ INTERNAL_CFLAGS = \
+ 	$(PTHREAD_CFLAGS) \
+ 	$(WARN_CFLAGS) \
+ 	$(WERROR_CFLAGS) \
++	${COMPILER_CFLAGS} \
+ 	-DGDBSERVER
+ 
+ # LDFLAGS is specifically reserved for setting from the command line

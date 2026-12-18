@@ -1,5 +1,5 @@
 LIC_FILES_CHKSUM = "file://${S}/COPYING;md5=9aa91e13d644326bf281924212862184"
-FILESEXTRAPATHS:prepend := "${THISDIR}/${PN}:"
+FILESEXTRAPATHS:prepend := "${THISDIR}/${BPN}:"
 DEPENDS += "systemd"
 
 # Temporary patch for https://codeberg.org/IPMITool/ipmitool/pulls/1
@@ -19,7 +19,5 @@ SRC_URI += " \
 SRC_URI += " \
     file://iana-enterprise-numbers \
     "
-
-S = "${WORKDIR}/git"
 
 EXTRA_OECONF:append = " --disable-ipmishell --enable-intf-dbus DEFAULT_INTF=dbus "

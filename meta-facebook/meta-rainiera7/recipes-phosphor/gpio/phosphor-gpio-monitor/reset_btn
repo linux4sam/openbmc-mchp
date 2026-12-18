@@ -1,0 +1,13 @@
+#!/bin/bash
+# Forward reset-button edges to the platform GPIO handler.
+
+case "${1:-}" in
+    FALLING|RISING)
+        exec /usr/libexec/phosphor-gpio-monitor/rainier-gpio-handler \
+            "ID_RST_BTN_BMC_R_N:$1"
+        ;;
+    *)
+        echo "Error: expected FALLING or RISING" >&2
+        exit 2
+        ;;
+esac

@@ -1,0 +1,34 @@
+From: Francisco Mateo <franciscoantonio.mateo@microchip.com>
+Date: Sun, 20 Dec 2026 10:00:00 +0100
+Subject: [PATCH] stop_token: do not use yield on ARM cores without it
+
+__stok::__pause() uses "yield" on every 32-bit ARM target, but the
+instruction exists only from ARMv6K and ARMv6T2 on. On ARMv5 (ARM926)
+the assembler stops with "selected processor does not support `yield'
+in ARM mode", so nothing that includes stop_token.hpp builds, such as
+sdbusplus.
+
+Use yield only where it exists, as __spin_loop_pause() already does,
+and do nothing on older cores.
+
+Upstream-Status: Pending
+Signed-off-by: Francisco Mateo <franciscoantonio.mateo@microchip.com>
+---
+ include/stdexec/stop_token.hpp | 4 +++-
+ 1 file changed, 3 insertions(+), 1 deletion(-)
+
+diff --git a/include/stdexec/stop_token.hpp b/include/stdexec/stop_token.hpp
+index 62eeafd..5751d50 100644
+--- a/include/stdexec/stop_token.hpp
++++ b/include/stdexec/stop_token.hpp
+@@ -54,7 +54,9 @@ namespace STDEXEC::__stok
+     ::_mm_pause();
+ #  elif defined(__i386__) || defined(__x86_64__) || defined(_M_X64)
+     asm volatile("pause");
+-#  elif defined(__aarch64__) || defined(__arm__)
++#  elif defined(__aarch64__) || (defined(__ARM_ARCH) && __ARM_ARCH >= 7)                         \
++    || defined(__ARM_ARCH_6K__) || defined(__ARM_ARCH_6Z__) || defined(__ARM_ARCH_6ZK__)          \
++    || defined(__ARM_ARCH_6T2__)
+     asm volatile("yield");
+ #  elif defined(__powerpc64__)
+     asm volatile("or 27,27,27");

@@ -1,0 +1,35 @@
+From: Francisco Mateo <franciscoantonio.mateo@microchip.com>
+Date: Sat, 19 Dec 2026 18:00:00 +0100
+Subject: [PATCH] context: use adr in ARM state on ARM cores older than ARMv7
+
+Boost 1.92 added Thumb-1 support to make_arm_aapcs_elf_gas.S and, for
+every architecture older than ARMv7, replaced "adr a2, finish" with
+"ldr a2, =finish". The literal holds the absolute address of finish, so
+on ARMv5 in ARM state libboost_context.so gets a text relocation
+(R_ARM_ABS32 in .text), which the Yocto textrel QA check rejects.
+
+adr is PC-relative and has full range in ARM state on every
+architecture, as used before 1.92. Keep the literal only for Thumb code
+on cores older than ARMv7, where upstream chose it.
+
+Upstream-Status: Pending
+Signed-off-by: Francisco Mateo <franciscoantonio.mateo@microchip.com>
+---
+ libs/context/src/asm/make_arm_aapcs_elf_gas.S | 4 +++-
+ 1 file changed, 3 insertions(+), 1 deletion(-)
+
+diff --git a/libs/context/src/asm/make_arm_aapcs_elf_gas.S b/libs/context/src/asm/make_arm_aapcs_elf_gas.S
+index 2367c75..a7f668d 100644
+--- a/libs/context/src/asm/make_arm_aapcs_elf_gas.S
++++ b/libs/context/src/asm/make_arm_aapcs_elf_gas.S
+@@ -77,7 +77,9 @@ make_fcontext:
+ 
+ 
+     @ compute abs address of label finish
+-    #if __ARM_ARCH >= 7
++    @ adr is PC-relative and needs no text relocation; use it in ARM state
++    @ on every architecture, and the literal only for Thumb before ARMv7
++    #if __ARM_ARCH >= 7 || !defined(__thumb__)
+     adr  a2, finish
+     #else
+     ldr  a2, =finish

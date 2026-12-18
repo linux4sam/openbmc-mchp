@@ -7,8 +7,7 @@ GBMC_ETHER_MAP ?= ""
 
 inherit systemd
 
-S = "${WORKDIR}/sources"
-UNPACKDIR = "${S}"
+S = "${UNPACKDIR}"
 
 FILES:${PN} += "${systemd_unitdir}"
 
@@ -17,7 +16,7 @@ do_install() {
   install -d -m0755 $netdir
 
   # install dev renaming files if any
-  if [ -z "${GBMC_ETHER_MAP}"]; then
+  if [ -z "${GBMC_ETHER_MAP}" ]; then
     return
   fi
   devmap="${GBMC_ETHER_MAP}"

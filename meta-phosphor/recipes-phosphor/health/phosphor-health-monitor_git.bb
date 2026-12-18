@@ -8,17 +8,20 @@ DEPENDS += "phosphor-dbus-interfaces"
 DEPENDS += "sdeventplus"
 DEPENDS += "phosphor-logging"
 DEPENDS += "nlohmann-json"
-SRCREV = "2da0b485d52bd241f91268bc5cb21ad11fad3609"
+SRCREV = "aaecec60771c7b00649b91b0f1eb258636bda226"
 PV = "0.1+git${SRCPV}"
 PR = "r1"
 
 SRC_URI = "git://github.com/openbmc/phosphor-health-monitor.git;protocol=https;branch=master"
 
-S = "${WORKDIR}/git"
 SYSTEMD_SERVICE:${PN} = "phosphor-health-monitor.service"
 
 inherit meson pkgconfig
 inherit systemd
+
+SRC_URI:append:df-phosphor-mmc = " \
+    file://bmc_health_config.json \
+"
 
 do_install:append() {
   if [ -e "${UNPACKDIR}/bmc_health_config.json" ]; then

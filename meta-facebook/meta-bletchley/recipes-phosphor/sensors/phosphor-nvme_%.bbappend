@@ -1,6 +1,4 @@
-FILESEXTRAPATHS:prepend := "${THISDIR}/${PN}:"
-
-inherit obmc-phosphor-systemd
+FILESEXTRAPATHS:prepend := "${THISDIR}/${BPN}:"
 
 SRC_URI:append = " \
     file://nvme-json-rewrite \
@@ -10,14 +8,16 @@ SRC_URI:append = " \
 
 RDEPENDS:${PN} += "bash"
 
+FILES:${PN} += "${systemd_system_unitdir}/xyz.openbmc_project.nvme.manager.service.d/nvme-json-rewrite.conf"
+
 do_install:append() {
-        install -d ${D}${libexecdir}/${PN}/
-        install -m 0755 ${UNPACKDIR}/nvme-json-rewrite ${D}${libexecdir}/${PN}/
+        install -d ${D}${libexecdir}/${BPN}/
+        install -m 0755 ${UNPACKDIR}/nvme-json-rewrite ${D}${libexecdir}/${BPN}/
 
         install -d ${D}${sysconfdir}/nvme
         install -m 0644 -D ${UNPACKDIR}/nvme_config.json ${D}${sysconfdir}/nvme
-}
 
-SYSTEMD_OVERRIDE:${PN}:append = " \
-    nvme-json-rewrite.conf:xyz.openbmc_project.nvme.manager.service.d/nvme-json-rewrite.conf \
-"
+        install -d ${D}${systemd_system_unitdir}/xyz.openbmc_project.nvme.manager.service.d
+        install -m 0644 ${UNPACKDIR}/nvme-json-rewrite.conf \
+            ${D}${systemd_system_unitdir}/xyz.openbmc_project.nvme.manager.service.d/nvme-json-rewrite.conf
+}

@@ -3,8 +3,8 @@
 #
 # ALT_RMCPP_IFACE = "eth1"
 # SYSTEMD_SERVICE:${PN} += " \
-#     ${PN}@${ALT_RMCPP_IFACE}.service \
-#     ${PN}@${ALT_RMCPP_IFACE}.socket \
+#     ${BPN}@${ALT_RMCPP_IFACE}.service \
+#     ${BPN}@${ALT_RMCPP_IFACE}.socket \
 #     "
 # Also, be sure to enable a corresponding entry in the channel
 # config file with the same 'name' as the interfaces above
@@ -17,25 +17,23 @@ LIC_FILES_CHKSUM = "file://LICENSE;md5=e3fc50a88d0a364313df4b21ef20c29e"
 DEPENDS += "cli11"
 DEPENDS += "systemd"
 DEPENDS += "phosphor-ipmi-host"
-SRCREV = "d13c9c8ac4eb3138038146276103fda4ddbf8f84"
+SRCREV = "d3f046269098a2dda1098f6be50f6f296361053c"
 PV = "1.0+git${SRCPV}"
 PR = "r1"
 
 SRC_URI = "git://github.com/openbmc/phosphor-net-ipmid;branch=master;protocol=https"
 
-S = "${WORKDIR}/git"
 # install parameterized service and socket files
 SYSTEMD_SERVICE:${PN} = " \
-        ${PN}@${RMCPP_IFACE}.service \
-        ${PN}@${RMCPP_IFACE}.socket \
+        ${BPN}@${RMCPP_IFACE}.service \
+        ${BPN}@${RMCPP_IFACE}.socket \
         "
 
 inherit meson pkgconfig
 inherit systemd
 
-PACKAGECONFIG ??= "pam-authenticate rmcp-ping"
+PACKAGECONFIG ??= "rmcp-ping"
 PACKAGECONFIG[rmcp-ping] = "-Drmcp_ping=enabled,-Drmcp_ping=disabled"
-PACKAGECONFIG[pam-authenticate] = "-Dpam_authenticate=enabled,-Dpam_authenticate=disabled"
 
 EXTRA_OEMESON = " \
         -Dtests=disabled \
@@ -45,8 +43,8 @@ RDEPENDS:${PN} += "srvcfg-manager"
 RRECOMMENDS:${PN} = "pam-ipmi"
 
 FILES:${PN} += " \
-        ${systemd_system_unitdir}/${PN}@.service \
-        ${systemd_system_unitdir}/${PN}@.socket \
+        ${systemd_system_unitdir}/${BPN}@.service \
+        ${systemd_system_unitdir}/${BPN}@.socket \
         "
 
 # If RMCPP_IFACE is not set by bbappend, set it to default

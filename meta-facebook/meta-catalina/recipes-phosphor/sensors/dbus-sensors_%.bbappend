@@ -1,4 +1,4 @@
-FILESEXTRAPATHS:prepend := "${THISDIR}/${PN}:"
+FILESEXTRAPATHS:prepend := "${THISDIR}/${BPN}:"
 
 inherit obmc-phosphor-dbus-service
 
@@ -8,7 +8,6 @@ FACEBOOK_REMOVED_DBUS_SENSORS:remove = " \
 
 PACKAGECONFIG:append = " \
     nvmesensor \
-    smbpbi \
 "
 
 SYSTEMD_OVERRIDE:${PN}:append = "\

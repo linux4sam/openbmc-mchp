@@ -7,8 +7,7 @@ LIC_FILES_CHKSUM = "file://${COMMON_LICENSE_DIR}/Apache-2.0;md5=89aea4e17d99a7ca
 inherit systemd
 inherit obmc-phosphor-systemd
 
-S = "${WORKDIR}/sources"
-UNPACKDIR = "${S}"
+S = "${UNPACKDIR}/sources"
 
 SRC_URI = "file://ampere-host-shutdown.service \
           file://ampere_power_util.sh \
@@ -69,6 +68,6 @@ FMT = "../${TMPL}:${TGT}.requires/${INSTFMT}"
 SYSTEMD_LINK:${PN} += "${@compose_list(d, 'FMT', 'OBMC_HOST_MONITOR_INSTANCES')}"
 
 do_install() {
-    install -d ${D}${libexecdir}/${PN}
-    install -m 0755 ${UNPACKDIR}/ampere_power_util.sh ${D}${libexecdir}/${PN}/ampere_power_util.sh
+    install -d ${D}${libexecdir}/${BPN}
+    install -m 0755 ${UNPACKDIR}/ampere_power_util.sh ${D}${libexecdir}/${BPN}/ampere_power_util.sh
 }

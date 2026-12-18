@@ -44,6 +44,10 @@ IMAGE_FEATURES:remove = "obmc-ikvm"
 # Without this feature, poky's rootfs postcommands lock empty root passwords.
 IMAGE_FEATURES:append = " empty-root-password"
 
+# meta-mchp images get this from mchp-base-image.inc, which the OpenBMC image
+# does not include.
+IMAGE_FEATURES:append = " allow-root-login"
+
 # Replace the upstream default root password ('0penBmc') with an empty one.
 # The passwd-expire line below keeps the first-boot password change enforced.
 EXTRA_USERS_PARAMS:pn-obmc-phosphor-image = " usermod -p '' root;"

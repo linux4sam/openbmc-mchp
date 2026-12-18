@@ -1,0 +1,14 @@
+[Unit]
+Description=Marvell Switch PoE Power Initialization
+Requires=dev-ttyPOE.device
+After=dev-ttyPOE.device
+Requires=platform_init.service
+After=platform_init.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/plat-svc/marvell-switch-poe-init
+
+[Install]
+WantedBy=multi-user.target

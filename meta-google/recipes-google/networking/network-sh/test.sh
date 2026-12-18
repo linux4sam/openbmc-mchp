@@ -63,6 +63,11 @@ test_mac_to_eui64() {
   expect_streq "$str" '::1034:56ff:fe78:90af'
 }
 
+test_mac_to_eui64_tweak() {
+  str="$(mac_to_eui64 '12:34:56:78:90:af' '0x11' '0x22')" || fail
+  expect_streq "$str" '::1034:5611:2278:90af'
+}
+
 test_ip4_to_bytes() {
   out=()
   expect_err 1 ip_to_bytes out ''
@@ -142,7 +147,19 @@ test_ip6_bytes_str() {
   expect_streq "$str" 'fd01::1:0:0:1'
   in=(0xfd 1 0 0 0 0 0 1 0 1 0 0 0 0 0 1)
   str="$(ip_bytes_to_str in)" || fail
-  expect_streq "$str" 'fd01:0:0:1:1::1'
+  expect_streq "$str" 'fd01::1:1:0:0:1'
+  in=(0xfd 1 0 0 0 0 0 1 0 0 0 0 0 0 0 1)
+  str="$(ip_bytes_to_str in)" || fail
+  expect_streq "$str" 'fd01:0:0:1::1'
+  in=(0x20 1 0x0d 0xb8 0 0 0 1 0xfd 0 0xaa 0xbb 0xcc 0xdd 0xee 0xff)
+  str="$(ip_bytes_to_str in)" || fail
+  expect_streq "$str" '2001:db8:0:1:fd00:aabb:ccdd:eeff'
+  in=(0 0 0 1 0 1 0 1 0 1 0 1 0 1 0 1)
+  str="$(ip_bytes_to_str in)" || fail
+  expect_streq "$str" '0:1:1:1:1:1:1:1'
+  in=(0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 0)
+  str="$(ip_bytes_to_str in)" || fail
+  expect_streq "$str" '1:1:1:1:1:1:1:0'
   # shellcheck disable=SC2034
   in=(0 1 0 1 0xdd 0xdd 0 1 0 1 0 1 0 1 0 1)
   str="$(ip_bytes_to_str in)" || fail
@@ -180,6 +197,8 @@ test_ip_pfx_concat() {
   expect_streq "$str" 'fd01:eeee:aaaa:cccc:a:1234:5678:90af/64'
   str="$(ip_pfx_concat 'fd01::fd00:0:0:0/80' '::1')" || fail
   expect_streq "$str" 'fd01::fd00:0:0:1/80'
+  str="$(ip_pfx_concat '2001:db8:0:1:fd00::/80' '::aabb:ccdd:eeff')" || fail
+  expect_streq "$str" '2001:db8:0:1:fd00:aabb:ccdd:eeff/80'
 
   str="$(ip_pfx_concat '10.0.0.0/24' '0.0.0.1')" || fail
   expect_streq "$str" '10.0.0.1/24'
@@ -197,9 +216,29 @@ test_ip_pfx_to_cidr() {
   expect_numeq "$cidr" 24
 }
 
+test_ip_same_pfx() {
+  expect_err 2 ip_same_pfx 'z::' 'fd01::' 64
+  expect_err 2 ip_same_pfx 'fd01::' '' 64
+  expect_err 2 ip_same_pfx 'fd01::' 'fd01::' 129
+  expect_err 2 ip_same_pfx '10.0.0.1' '10.0.0.1' 33
+  expect_err 1 ip_same_pfx 'fd01::' '10.0.0.1' 0
+
+  expect_err 0 ip_same_pfx 'fd01::' 'fd02::' 0
+  expect_err 0 ip_same_pfx '2001:db8:1:2::1' '2001:db8:1:2:fd00::' 64
+  expect_err 1 ip_same_pfx '2001:db8:1:2::1' '2001:db8:1:3::1' 64
+  expect_err 0 ip_same_pfx '2001:db8::fd01:0:0:1' '2001:db8::fd0f:1:2:3' 76
+  expect_err 1 ip_same_pfx '2001:db8::fd01:0:0:1' '2001:db8::fd11:1:2:3' 76
+  expect_err 0 ip_same_pfx 'fd01::1' 'fd01::1' 128
+  expect_err 1 ip_same_pfx 'fd01::1' 'fd01::2' 128
+  expect_err 0 ip_same_pfx '10.0.1.1' '10.0.1.200' 24
+  expect_err 1 ip_same_pfx '10.0.1.1' '10.0.2.1' 23
+}
+
 test_normalize_ip() {
   ip="$(normalize_ip 'fd01:1::0:0:1')" || fail
   expect_streq "$ip" 'fd01:1::1'
+  ip="$(normalize_ip '2001:db8::1:fd00:aabb:ccdd:eeff')" || fail
+  expect_streq "$ip" '2001:db8:0:1:fd00:aabb:ccdd:eeff'
 }
 
 main

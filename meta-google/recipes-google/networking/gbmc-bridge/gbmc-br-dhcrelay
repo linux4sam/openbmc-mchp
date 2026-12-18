@@ -1,0 +1,22 @@
+#!/bin/bash
+shopt -s nullglob
+args=(-d --no-pid -l gbmcdhcp)
+upper=
+for file in /{usr/share,run}/gbmc-br-dhcrelay/uppers/*; do
+  intf="$(<"$file")"
+  [[ -e /sys/class/net/${intf#*%} ]] || continue
+  upper=1
+  args+=(-u "$intf")
+done
+if [ -n "$upper" ]; then
+  for (( i = 0; i < 30; ++i )); do
+    ip -6 -o addr show dev gbmcdhcp scope link 2>/dev/null |
+      grep -v ' tentative' | grep -q inet6 &&
+      ip -6 -o addr show dev gbmcdhcp scope global 2>/dev/null |
+      grep -v ' tentative' | grep -q inet6 && break
+    sleep 1
+  done
+  exec dhcrelay "${args[@]}"
+else
+  sleep infinity
+fi

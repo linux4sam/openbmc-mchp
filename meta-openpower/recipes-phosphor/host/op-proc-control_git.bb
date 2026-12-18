@@ -5,13 +5,11 @@ PV = "1.0+git${SRCPV}"
 LICENSE = "Apache-2.0"
 LIC_FILES_CHKSUM = "file://LICENSE;md5=e3fc50a88d0a364313df4b21ef20c29e"
 
-S = "${WORKDIR}/git"
-
 inherit meson obmc-phosphor-utils pkgconfig
 inherit systemd
 
 SRC_URI = "git://github.com/openbmc/openpower-proc-control;branch=master;protocol=https"
-SRCREV = "0c5fafdafcd4608f6bba8920dc69de31ed29bde0"
+SRCREV = "cc7f91b8d1c7e70f4fac9f4f87c1ce579e080b7b"
 
 DEPENDS += " \
         phosphor-logging \

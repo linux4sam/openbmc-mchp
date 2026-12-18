@@ -3,11 +3,10 @@ PR = "r1"
 LICENSE = "Apache-2.0"
 LIC_FILES_CHKSUM = "file://${COREBASE}/meta/files/common-licenses/Apache-2.0;md5=89aea4e17d99a7cacdbeed46a0096b10"
 
-FILESEXTRAPATHS:prepend := "${THISDIR}/${PN}:"
+FILESEXTRAPATHS:prepend := "${THISDIR}/${BPN}:"
 SRC_URI += "file://lib.sh"
 SRC_URI += "file://test.sh"
-S = "${WORKDIR}/sources"
-UNPACKDIR = "${S}"
+S = "${UNPACKDIR}"
 
 DATA = "${datadir}/network"
 FILES:${PN} += "${DATA}"
@@ -15,7 +14,7 @@ FILES:${PN} += "${DATA}"
 DEPENDS += "test-sh"
 
 do_compile() {
-  SYSROOT="$PKG_CONFIG_SYSROOT_DIR" bash test.sh || exit
+  SYSROOT="${STAGING_DIR_HOST}" bash test.sh || exit
 }
 
 do_install:append() {

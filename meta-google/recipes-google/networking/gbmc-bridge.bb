@@ -5,24 +5,29 @@ LIC_FILES_CHKSUM = "file://${COREBASE}/meta/files/common-licenses/Apache-2.0;md5
 
 inherit systemd
 
+GBMC_NCSI_IF_NAME ??= ""
 GBMC_DHCP_RELAY ??= "${@'' if int(d.getVar('FLASH_SIZE')) < 65536 else '1'}"
 
-FILESEXTRAPATHS:prepend := "${THISDIR}/${PN}:"
+FILESEXTRAPATHS:prepend := "${THISDIR}/${BPN}:"
 SRC_URI += " \
   file://-bmc-gbmcbr.netdev \
   file://-bmc-gbmcbr.network.in \
   file://-bmc-gbmcbrdummy.netdev \
   file://-bmc-gbmcbrdummy.network \
   file://+-bmc-gbmcbrusb.network \
-  file://50-gbmc-br.rules \
+  file://50-gbmc-br.rules.in \
   file://gbmc-br-ula.sh \
+  file://gbmc-br-ula-test.sh \
   file://gbmc-br-from-ra.sh \
+  file://gbmc-br-withdrawn.sh \
   file://gbmc-br-hostname.sh \
   file://gbmc-br-hostname.service \
   file://gbmc-br-ra.sh.in \
   file://gbmc-br-ra.service \
-  file://gbmc-br-gw-src.sh \
-  file://gbmc-br-nft.sh \
+  file://gbmc-br-port-rs.sh \
+  file://gbmc-br-port-rs@.service \
+  file://gbmc-br-gw-src.sh.in \
+  file://gbmc-br-gw-src-test.sh \
   file://gbmc-br-dhcp.sh \
   file://50-gbmc-psu-hardreset.sh.in \
   file://51-gbmc-reboot.sh \
@@ -31,12 +36,16 @@ SRC_URI += " \
   file://l2-br-dhcp6.service \
   file://gbmc-br-dhcp-term.sh \
   file://gbmc-br-dhcp-term.service \
+  file://gbmc-br-dhcp-lib.sh \
+  file://gbmc-br-dhcp-lib-test.sh \
   file://gbmc-br-lib.sh \
   file://gbmc-br-load-ip.service \
   file://gbmc-start-dhcp.sh \
   file://50-gbmc-br-cn-redirect.rules \
-  ${@'' if d.getVar('GBMC_DHCP_RELAY') != '1' else 'file://gbmc-br-dhcrelay@.service'} \
-  ${@'' if d.getVar('GBMC_DHCP_RELAY') != '1' else 'file://gbmc-br-dhcrelay.sh'} \
+  file://gbmc-br-dhcrelay.sh \
+  file://gbmc-br-dhcrelay-test.sh \
+  ${@'' if d.getVar('GBMC_DHCP_RELAY') != '1' else 'file://gbmc-br-dhcrelay.service'} \
+  ${@'' if d.getVar('GBMC_DHCP_RELAY') != '1' else 'file://gbmc-br-dhcrelay'} \
   ${@'' if d.getVar('GBMC_DHCP_RELAY') != '1' else 'file://50-gbmc-br-dhcp.rules'} \
   ${@'' if d.getVar('GBMC_DHCP_RELAY') != '1' else 'file://-bmc-gbmcdhcp.netdev'} \
   ${@'' if d.getVar('GBMC_DHCP_RELAY') != '1' else 'file://-bmc-gbmcdhcp.network'} \
@@ -47,12 +56,15 @@ SRC_URI += " \
 FILES:${PN}:append = " \
   ${datadir}/gbmc-ip-monitor \
   ${datadir}/gbmc-br-dhcp \
+  ${datadir}/gbmc-br-dhcp-lib.sh \
   ${datadir}/gbmc-br-lib.sh \
   ${datadir}/br-dhcp-env \
   ${systemd_system_unitdir} \
   ${systemd_unitdir}/network \
   ${sysconfdir}/nftables \
   "
+
+DEPENDS += "test-sh gbmc-net-common network-sh"
 
 RDEPENDS:${PN}:append = " \
   bash \
@@ -90,9 +102,10 @@ GBMC_ULA_PREFIX = "fdb5:0481:10ce:0"
 # coordinated powercycle
 GBMC_COORDINATED_POWERCYCLE ?= "true"
 
-# Allow machines to upgrade all netboot warm reboots into powercyles in case
-# they have stability issues performing them. Disable this feature by default.
-GBMC_NETBOOT_UPGRADE_REBOOT ?= "0"
+# Allow machines to upgrade all netboot warm reboots into powercycles in case
+# they have stability issues performing them. Upgrade to powercycle by default
+# (set to "0" or "" to allow warm reboots).
+GBMC_NETBOOT_UPGRADE_REBOOT ?= "1"
 
 def mac_to_eui64(mac):
   if not mac:
@@ -126,12 +139,22 @@ def build_vendor_option(is_v4, dhcp_type, machine, version):
   return option_code + enterprise_id_hex + vendor_data_len_hex + vendor_data_hex
 
 GBMC_BRIDGE_INTFS ?= ""
+# Bridge ports of gbmcbr facing peers that don't tag their traffic, i.e.
+# anything but a gBMC running this firmware (hosts, NICs, ...). Every gBMC
+# sets DSCP bit 0x04 on the IPv6 traffic it sends to gbmcbr, and gbmcbr
+# trusts tagged traffic. Frames entering through these ports get tagged, and
+# the tag is cleared again when frames leave through them. So every gbmcbr
+# port has to either be listed here or face a gBMC running this firmware:
+# - Untagged traffic from an unlisted port is only accepted if it is
+#   established, ICMPv6, or allowed by gbmc_br_int_input / gbmc_br_pub_input.
+# - A listed port facing a gBMC strips the tag from our traffic to it.
+GBMC_BR_INT_IFS ?= ""
 
 L2BR_DHCP_TYPE ?= ""
 
 ethernet_bridge_install() {
   # install udev rules if any
-  if [ -z "${GBMC_BRIDGE_INTFS}"]; then
+  if [ -z "${GBMC_BRIDGE_INTFS}" ]; then
     return
   fi
   cat /dev/null > ${UNPACKDIR}/-ether-bridge.network
@@ -144,6 +167,13 @@ ethernet_bridge_install() {
   install -m 0644 ${UNPACKDIR}/-ether-bridge.network ${D}/${sysconfdir}/systemd/network/
 }
 
+do_compile() {
+  SYSROOT="${STAGING_DIR_HOST}" bash ${UNPACKDIR}/gbmc-br-gw-src-test.sh || exit
+  SYSROOT="${STAGING_DIR_HOST}" bash ${UNPACKDIR}/gbmc-br-dhcrelay-test.sh || exit
+  SYSROOT="${STAGING_DIR_HOST}" bash ${UNPACKDIR}/gbmc-br-ula-test.sh || exit
+  SYSROOT="${STAGING_DIR_HOST}" bash ${UNPACKDIR}/gbmc-br-dhcp-lib-test.sh || exit
+}
+
 do_install() {
   netdir=${D}${systemd_unitdir}/network
   install -d -m0755 $netdir
@@ -151,14 +181,16 @@ do_install() {
   if [ ! -z "${GBMC_BR_MAC_ADDR}" ]; then
     eui64_list="${@macs_to_eui64(d.getVar('GBMC_BR_MAC_ADDR'))}"
     addr=""
+    rtr_deny=""
     for eui64 in $eui64_list
     do
-      addr="$addr[Address]\nAddress=${GBMC_ULA_PREFIX}:$eui64/64\nPreferredLifetime=0\n"
-      addr="$addr[Address]\nAddress=fe80::$eui64/64\nPreferredLifetime=0\n"
+      addr="$addr[Address]\nAddress=${GBMC_ULA_PREFIX}:$eui64/64\nPreferredLifetime=0\nDuplicateAddressDetection=none\n"
+      addr="$addr[Address]\nAddress=fe80::$eui64/64\nPreferredLifetime=0\nDuplicateAddressDetection=none\n"
+      rtr_deny="${rtr_deny}RouterDenyList=fe80::$eui64\n"
     done
-    sed -i "s,@ADDR@,$addr," ${UNPACKDIR}/-bmc-gbmcbr.network.in
+    sed -i -e "s,@ADDR@,$addr," -e "s,@RTR_DENY@,$rtr_deny," ${UNPACKDIR}/-bmc-gbmcbr.network.in
   else
-    sed -i '/@ADDR@/d' ${UNPACKDIR}/-bmc-gbmcbr.network.in
+    sed -i -e '/@ADDR@/d' -e '/@RTR_DENY@/d' ${UNPACKDIR}/-bmc-gbmcbr.network.in
   fi
 
   gbmcbr_vc_opt_v4="${@build_vendor_option(1, "prod", d.getVar("MACHINE"), d.getVar("GBMC_VERSION"))}"
@@ -189,15 +221,23 @@ do_install() {
 
   nftables_dir=${D}${sysconfdir}/nftables
   install -d -m0755 "$nftables_dir"
-  install -m0644 ${UNPACKDIR}/50-gbmc-br.rules $nftables_dir/
+  if [ -n "${GBMC_BR_INT_IFS}" ]; then
+    int_ifs="${@','.join(d.getVar('GBMC_BR_INT_IFS').split())}"
+    sed "s/@INT_IFS@/$int_ifs/g" ${UNPACKDIR}/50-gbmc-br.rules.in \
+      >$nftables_dir/50-gbmc-br.rules
+  else
+    sed '/@INT_IFS@/d' ${UNPACKDIR}/50-gbmc-br.rules.in \
+      >$nftables_dir/50-gbmc-br.rules
+  fi
   install -m0644 ${UNPACKDIR}/50-gbmc-br-cn-redirect.rules $nftables_dir/
 
   mondir=${D}${datadir}/gbmc-ip-monitor
   install -d -m0755 "$mondir"
   install -m0644 ${UNPACKDIR}/gbmc-br-ula.sh "$mondir"/
   install -m0644 ${UNPACKDIR}/gbmc-br-from-ra.sh "$mondir"/
-  install -m0644 ${UNPACKDIR}/gbmc-br-gw-src.sh "$mondir"/
-  install -m0644 ${UNPACKDIR}/gbmc-br-nft.sh "$mondir"/
+  install -m0644 ${UNPACKDIR}/gbmc-br-withdrawn.sh "$mondir"/
+  sed 's,@NCSI_IF@,${GBMC_NCSI_IF_NAME},g' ${UNPACKDIR}/gbmc-br-gw-src.sh.in \
+    >"$mondir"/gbmc-br-gw-src.sh
 
   install -d -m0755 ${D}${libexecdir}
   install -m0755 ${UNPACKDIR}/gbmc-br-hostname.sh ${D}${libexecdir}/
@@ -219,6 +259,7 @@ do_install() {
   install -m0644 ${UNPACKDIR}/50-gbmc-psu-hardreset.sh ${D}${datadir}/gbmc-br-dhcp/
   install -m0644 ${UNPACKDIR}/51-gbmc-reboot.sh ${D}${datadir}/gbmc-br-dhcp/
 
+  install -m0644 ${UNPACKDIR}/gbmc-br-dhcp-lib.sh ${D}${datadir}/
   install -m0644 ${UNPACKDIR}/gbmc-br-lib.sh ${D}${datadir}/
 
   install -d ${D}/${bindir}
@@ -227,9 +268,13 @@ do_install() {
   sed 's,@IP_OFFSET@,${GBMC_BR_FIXED_OFFSET},' ${UNPACKDIR}/gbmc-br-ra.sh.in >${UNPACKDIR}/gbmc-br-ra.sh
   install -m0755 ${UNPACKDIR}/gbmc-br-ra.sh ${D}${libexecdir}/
   install -m0644 ${UNPACKDIR}/gbmc-br-ra.service ${D}${systemd_system_unitdir}/
+  install -m0755 ${UNPACKDIR}/gbmc-br-port-rs.sh ${D}${libexecdir}/
+  install -m0644 ${UNPACKDIR}/gbmc-br-port-rs@.service ${D}${systemd_system_unitdir}/
 
   if [ "${GBMC_DHCP_RELAY}" = 1 ]; then
-    install -m0644 ${UNPACKDIR}/gbmc-br-dhcrelay@.service ${D}${systemd_system_unitdir}/
+    install -m0644 ${UNPACKDIR}/gbmc-br-dhcrelay.service ${D}${systemd_system_unitdir}/
+    ln -sv ../gbmc-br-dhcrelay.service $wantdir/
+    install -m0755 ${UNPACKDIR}/gbmc-br-dhcrelay ${D}${libexecdir}/
     install -m0644 ${UNPACKDIR}/gbmc-br-dhcrelay.sh "$mondir"/
     install -m0644 ${UNPACKDIR}/50-gbmc-br-dhcp.rules $nftables_dir/
     install -m0644 ${UNPACKDIR}/-bmc-gbmcdhcp.netdev $netdir/

@@ -1,5 +1,7 @@
 FILESEXTRAPATHS:prepend := "${THISDIR}/files:"
 
+INSANE_SKIP:kernel-vmlinux = "textrel"
+
 SRC_URI:append:pic64gx-curiosity-kit = " file://overlays.cfg \
                                          file://sensors_io_uring.cfg \
                                          file://disable_mpfs_watchdog.cfg \

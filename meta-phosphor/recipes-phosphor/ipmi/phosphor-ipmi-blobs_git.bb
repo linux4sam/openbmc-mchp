@@ -8,13 +8,11 @@ DEPENDS += " \
   phosphor-ipmi-host \
   phosphor-logging \
   "
-SRCREV = "ba85ffc68914e799250e644ce69e5eb1e040555f"
+SRCREV = "7ae837d350849e53a7d329a91a204a8d84c1db6a"
 PV = "0.1+git${SRCPV}"
 PR = "r1"
 
 SRC_URI = "git://github.com/openbmc/phosphor-ipmi-blobs;branch=master;protocol=https"
-
-S = "${WORKDIR}/git"
 
 inherit meson pkgconfig
 

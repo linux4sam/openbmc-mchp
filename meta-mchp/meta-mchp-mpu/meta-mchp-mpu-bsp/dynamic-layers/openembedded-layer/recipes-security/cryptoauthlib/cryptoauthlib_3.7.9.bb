@@ -1,4 +1,6 @@
-DESCRIPTION = "Microchip CryptoAuthentication Library"
+SUMMARY = "Microchip CryptoAuthentication Library"
+DESCRIPTION = "${SUMMARY}"
+HOMEPAGE = "https://github.com/MicrochipTech/cryptoauthlib"
 
 LICENSE = "MICROCHIP_CAL"
 LIC_FILES_CHKSUM = "file://license.txt;endline=18;md5=7a38fc60c2fcad312a03b337dea8a96d"
@@ -11,15 +13,13 @@ SRC_URI = "git://github.com/MicrochipTech/cryptoauthlib.git;branch=main;protocol
 PV = "1.0+git${SRCPV}"
 SRCREV = "7f0015615a70671814a8dd956c8318d1b922791e"
 
-S = "${WORKDIR}/git"
-
-DEPENDS = "udev openssl"
-RDEPENDS:${PN} = "libp11 (>= 0.4.10) gnutls-bin"
+DEPENDS = "openssl udev"
+RDEPENDS:${PN} = "gnutls-bin libp11 (>= 0.4.10) "
 RRECOMMENDS:${PN} = "p11-kit"
 
 inherit cmake
 
-EXTRA_OECMAKE = " \
+EXTRA_OECMAKE = "\
     -DATCA_HAL_I2C=ON \
     -DATCA_PKCS11=ON \
     -DATCA_OPENSSL=ON \
@@ -58,8 +58,8 @@ do_install:append() {
     i2c_addr ${MACHINE}
 
     # Install module and conf for all machines
-    install -Dm 644 ${WORKDIR}/cryptoauthlib.module ${D}${datadir}/p11-kit/modules/cryptoauthlib.module
-    cp -p ${D}${localstatedir}/lib/cryptoauthlib/slot.conf.tmpl ${D}${localstatedir}/lib/cryptoauthlib/0.conf
+    install -Dm 644 ${UNPACKDIR}/cryptoauthlib.module ${D}${datadir}/p11-kit/modules/cryptoauthlib.module
+    install -m 0644 ${D}${localstatedir}/lib/cryptoauthlib/slot.conf.tmpl ${D}${localstatedir}/lib/cryptoauthlib/0.conf
 
 
     # Update interface using the machine specific I2C address
@@ -70,13 +70,13 @@ do_install:append() {
     fi
 }
 
-FILES:${PN} = "${libdir}/* \
-       ${sysconfdir}/cryptoauthlib/cryptoauthlib.conf \
-       ${localstatedir}/lib/cryptoauthlib/slot.conf.tmpl \
-       ${datadir}/p11-kit/modules/cryptoauthlib.module \
-       ${localstatedir}/lib/cryptoauthlib/0.conf \
+FILES:${PN} += "${libdir}/* \
+                ${sysconfdir}/cryptoauthlib/cryptoauthlib.conf \
+                ${localstatedir}/lib/cryptoauthlib/slot.conf.tmpl \
+                ${datadir}/p11-kit/modules/cryptoauthlib.module \
+                ${localstatedir}/lib/cryptoauthlib/0.conf \
 "
-FILES:${PN}-dev = " \
+FILES:${PN}-dev += "\
     ${includedir}/cryptoauthlib/* \
 "
 

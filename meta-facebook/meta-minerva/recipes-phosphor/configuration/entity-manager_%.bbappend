@@ -1,11 +1,6 @@
-FILESEXTRAPATHS:prepend := "${THISDIR}/${PN}:"
-
-inherit obmc-phosphor-systemd systemd
+FILESEXTRAPATHS:prepend := "${THISDIR}/${BPN}:"
 
 SRC_URI += "\
-    file://blacklist.json \
+    file://block-list.json \
     "
 
-do_install:append() {
-    install -m 0644 -D ${UNPACKDIR}/blacklist.json ${D}${datadir}/${PN}/blacklist.json
-}

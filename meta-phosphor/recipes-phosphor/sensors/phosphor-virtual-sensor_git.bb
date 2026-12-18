@@ -10,13 +10,12 @@ DEPENDS:append = "\
     phosphor-logging \
     sdbusplus \
 "
-SRCREV = "6272a39308bf6c1945edabf54891157c8079165a"
+SRCREV = "54d34c7275c4060aebf7c765e36e5215153e58b1"
 PV = "0.1+git${SRCPV}"
 PR = "r1"
 
 SRC_URI = "git://github.com/openbmc/phosphor-virtual-sensor.git;protocol=https;branch=master"
 
-S = "${WORKDIR}/git"
 SYSTEMD_SERVICE:${PN} = "phosphor-virtual-sensor.service"
 
 inherit meson pkgconfig

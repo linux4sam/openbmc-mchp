@@ -1,0 +1,77 @@
+From ce68809d41291f671b440abce41f8f71c95428aa Mon Sep 17 00:00:00 2001
+From: Alexander Kanavin <alex@linutronix.de>
+Date: Mon, 3 Feb 2025 20:06:46 +0100
+Subject: [PATCH] src/core/build_steps/tool.rs: switch off lto for rustdoc
+
+For reasons currently unknown, librustdoc binary ends up with
+non-reproducible .llvm.<number> suffixes in its symbols - but
+not any other binary.
+
+Disabling lto avoids creating these suffixes. More info about the option:
+https://doc.rust-lang.org/rustc/codegen-options/index.html#lto
+
+As seen below, there's a comment in the source tree saying not to tweak the options
+but this only creates a mix of lto and non-lto optimized binary objects from
+various crates, which should be safe to mix.
+
+Upstream-Status: Inappropriate [reported at https://github.com/rust-lang/rust/issues/134589]
+Signed-off-by: Alexander Kanavin <alex@linutronix.de>
+Signed-off-by: Deepesh Varatharajan <Deepesh.Varatharajan@windriver.com>
+---
+ src/bootstrap/src/core/build_steps/tool.rs | 19 +++----------------
+ src/bootstrap/src/core/builder/mod.rs      |  2 +-
+ 2 files changed, 4 insertions(+), 17 deletions(-)
+
+--- a/src/bootstrap/src/core/build_steps/tool.rs
++++ b/src/bootstrap/src/core/build_steps/tool.rs
+@@ -13,14 +13,13 @@
+ use std::path::{Path, PathBuf};
+ use std::{env, fs};
+ 
+-use crate::core::build_steps::compile::is_lto_stage;
+ use crate::core::build_steps::toolstate::ToolState;
+ use crate::core::build_steps::{compile, llvm};
+ use crate::core::builder::{
+     self, Builder, Cargo as CargoCommand, CommandLineStep, Kind, RunConfig, ShouldRun, Step,
+-    StepMetadata, apply_pgo, cargo_profile_var,
++    StepMetadata, apply_pgo,
+ };
+-use crate::core::config::{Allocator, DebuginfoLevel, RustcLto, TargetSelection};
++use crate::core::config::{Allocator, DebuginfoLevel, TargetSelection};
+ use crate::utils::exec::{BootstrapCommand, command};
+ use crate::utils::helpers::{self, add_dylib_path, exe, t};
+ use crate::{Compiler, FileType, Mode};
+@@ -117,21 +116,7 @@
+             cargo.env("RUSTC_WRAPPER", ccache);
+         }
+ 
+-        // RustcPrivate tools (miri, clippy, rustfmt, rust-analyzer) and cargo
+-        // could use the additional optimizations.
+-        if is_lto_stage(&self.build_compiler)
+-            && (self.mode == Mode::ToolRustcPrivate || self.path == "src/tools/cargo")
+-        {
+-            let lto = match builder.config.rust_lto {
+-                RustcLto::Off => Some("off"),
+-                RustcLto::Thin => Some("thin"),
+-                RustcLto::Fat => Some("fat"),
+-                RustcLto::ThinLocal => None,
+-            };
+-            if let Some(lto) = lto {
+-                cargo.env(cargo_profile_var("LTO", &builder.config, self.mode), lto);
+-            }
+-        }
++        cargo.rustflag("-Clto=off");
+ 
+         let pgo_config = match self.path {
+             "src/tools/rustdoc" => Some(&builder.config.rustdoc_pgo),
+--- a/src/bootstrap/src/core/builder/mod.rs
++++ b/src/bootstrap/src/core/builder/mod.rs
+@@ -13,7 +13,7 @@
+ #[cfg(feature = "tracing")]
+ use tracing::instrument;
+ 
+-pub use self::cargo::{Cargo, apply_pgo, cargo_profile_var};
++pub use self::cargo::{Cargo, apply_pgo};
+ pub use crate::Compiler;
+ use crate::core::build_steps::compile::{Std, StdLink, looks_like_codegen_backend};
+ use crate::core::build_steps::tool::RustcPrivateCompilers;

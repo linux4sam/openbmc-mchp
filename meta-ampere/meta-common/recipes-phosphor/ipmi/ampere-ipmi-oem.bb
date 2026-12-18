@@ -12,9 +12,8 @@ inherit meson pkgconfig obmc-phosphor-ipmiprovider-symlink
 
 LIBRARY_NAMES = "libzampoemcmds.so"
 
-S = "${WORKDIR}/git"
 SRC_URI = "git://github.com/openbmc/ampere-ipmi-oem.git;branch=master;protocol=https"
-SRCREV = "1ef4665943d573df04aa2d1fcd45ffe48710e2a3"
+SRCREV = "7dc741662bb4ec6c715e0c9e3b1b62fb73176c6b"
 
 HOSTIPMI_PROVIDER_LIBRARY += "${LIBRARY_NAMES}"
 NETIPMI_PROVIDER_LIBRARY += "${LIBRARY_NAMES}"

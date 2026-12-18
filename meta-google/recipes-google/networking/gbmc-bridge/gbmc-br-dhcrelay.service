@@ -1,0 +1,12 @@
+[Unit]
+Description=gBMC DHCP Relay Agent Daemon
+After=network.target systemd-networkd.service
+StartLimitIntervalSec=0
+
+[Service]
+Restart=always
+RestartSec=5
+ExecStart=/usr/libexec/gbmc-br-dhcrelay
+
+[Install]
+WantedBy=multi-user.target

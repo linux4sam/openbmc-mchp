@@ -20,7 +20,7 @@ DEPENDS += " \
     systemd \
     virtual/phosphor-logging-callouts \
     "
-SRCREV = "4bec95da0d59160193fcb29f9b7a98fa2c7e0fa2"
+SRCREV = "f33b8fbc65c23e0ea63517dd6461fccc509f6faf"
 PACKAGECONFIG ??= ""
 PACKAGECONFIG[openpower-pels] = " \
         -Dopenpower-pel-extension=enabled, \
@@ -28,13 +28,25 @@ PACKAGECONFIG[openpower-pels] = " \
         libpldm python3, \
         python3, \
         "
+PACKAGECONFIG[redundant-bmc] = " \
+        -Dredundant-bmc=true, \
+        -Dredundant-bmc=false \
+        "
+PACKAGECONFIG[cereal-persist] = " \
+        -Dcereal-persist=true, \
+        -Dcereal-persist=false \
+        "
+
+PACKAGECONFIG:append = " \
+        ${@bb.utils.contains('MACHINE_FEATURES', 'redundant-bmc', 'redundant-bmc cereal-persist', '', d)} \
+        "
+
 PV = "1.0+git${SRCPV}"
 PR = "r1"
 
 SRC_URI = "git://github.com/openbmc/phosphor-logging;branch=master;protocol=https"
 
 SYSTEMD_PACKAGES = "${LOGGING_PACKAGES}"
-S = "${WORKDIR}/git"
 
 inherit pkgconfig meson
 inherit python3native

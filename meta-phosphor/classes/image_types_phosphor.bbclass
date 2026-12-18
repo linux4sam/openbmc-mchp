@@ -14,7 +14,7 @@ inherit ${FIT_IMAGE_INHERIT}
 
 # Image composition
 FLASH_KERNEL_IMAGE ?= "fitImage-${INITRAMFS_IMAGE}-${MACHINE}-${MACHINE}"
-FLASH_KERNEL_IMAGE:df-obmc-ubi-fs ?= "fitImage-${MACHINE}.bin"
+FLASH_KERNEL_IMAGE:df-obmc-ubi-fs ?= "zImage-${MACHINE}.bin"
 
 IMAGE_BASETYPE ?= "squashfs-xz"
 IMAGE_BASETYPE:df-obmc-static-norootfs ?= "cpio"
@@ -88,6 +88,10 @@ SIGNING_KEY ?= "${STAGING_DIR_NATIVE}${datadir}/OpenBMC.priv"
 INSECURE_KEY = "${@'${SIGNING_KEY}' == '${STAGING_DIR_NATIVE}${datadir}/OpenBMC.priv'}"
 SIGNING_KEY_DEPENDS = "${@oe.utils.conditional('INSECURE_KEY', 'True', 'phosphor-insecure-signing-key-native:do_populate_sysroot', '', d)}"
 
+# Signing an image with the in-repo OpenBMC.priv, whose private half is
+# public, fails the build. Set to "1" to sign with it anyway.
+ALLOW_INSECURE_SIGNING ?= "0"
+
 VERSION_PURPOSE ?= "xyz.openbmc_project.Software.Version.VersionPurpose.BMC"
 
 UBOOT_SUFFIX ?= "bin"
@@ -119,7 +123,7 @@ DISTROOVERRIDES .= ":mmc-rwfs-${FLASH_EXT4_OVERLAY_BASETYPE}"
 
 JFFS2_RWFS_CMD = "mkfs.jffs2 --root=jffs2 --faketime --output=${IMGDEPLOYDIR}/${IMAGE_LINK_NAME}.jffs2"
 UBIFS_RWFS_CMD = "mkfs.ubifs -r ubifs -c ${FLASH_UBI_RWFS_LEBS} -m ${FLASH_PAGE_SIZE} -e ${FLASH_LEB_SIZE} ${IMGDEPLOYDIR}/${IMAGE_LINK_NAME}.ubifs"
-EXT4_RWFS_CMD = "mkfs.ext4 -F ${IMGDEPLOYDIR}/${IMAGE_LINK_NAME}.rwfs.ext4"
+EXT4_RWFS_CMD = "mkfs.ext4 -F -U 00000000-0000-4000-8000-000000000001 ${IMGDEPLOYDIR}/${IMAGE_LINK_NAME}.rwfs.ext4"
 
 FLASH_STATIC_RWFS_CMD:static-rwfs-jffs2 = "${JFFS2_RWFS_CMD}"
 FLASH_UBI_RWFS_CMD:ubi-rwfs-jffs2 = "${JFFS2_RWFS_CMD}"
@@ -179,6 +183,7 @@ do_generate_rwfs_ubi[depends] += " \
         "
 
 do_generate_rwfs_ext4() {
+    export E2FSPROGS_FAKE_TIME="${REPRODUCIBLE_TIMESTAMP_ROOTFS}"
     clean_rwfs rwfs.${FLASH_EXT4_OVERLAY_BASETYPE}
     mk_empty_image ${IMGDEPLOYDIR}/${IMAGE_LINK_NAME}.rwfs.ext4 1024
     make_rwfs ${FLASH_EXT4_OVERLAY_BASETYPE} "${FLASH_EXT4_RWFS_CMD}" ${OVERLAY_MKFS_OPTS}
@@ -291,7 +296,8 @@ python do_generate_static() {
         bb.debug(1, 'Spanning start=' + str(start_kb) + 'K end=' + str(finish_kb) + 'K')
         bb.debug(1, 'Compare needed=' + str(imgsize) + ' available=' + str(maxsize) + ' margin=' + str(maxsize - imgsize))
         if imgsize > maxsize:
-            bb.fatal("Image '%s' is %d bytes too large!" % (imgpath, imgsize - maxsize))
+            bb.fatal("Image size error: '%s' is %d bytes, exceeds allowed %d bytes (over by %d bytes)" % (
+                imgpath, imgsize, maxsize, imgsize - maxsize))
 
         subprocess.check_call(['dd', 'bs=1k', 'conv=notrunc',
                                'seek=%d' % start_kb,
@@ -352,10 +358,20 @@ do_generate_static[depends] += " \
         ${PN}:do_image_${@d.getVar('IMAGE_BASETYPE', True).replace('-', '_')} \
         virtual/kernel:do_deploy \
         u-boot:do_deploy \
+        ${@'linux-yocto-fitimage:do_deploy' if d.getVar('INITRAMFS_IMAGE') else ''} \
         "
 
 make_signatures() {
     signing_key="${SIGNING_KEY}"
+
+    if [ "${INSECURE_KEY}" = "True" ] && [ -z "${SIGNING_PUBLIC_KEY}" ] \
+            && [ "${ALLOW_INSECURE_SIGNING}" != "1" ]; then
+        bbfatal "SIGNING_KEY is the in-repo OpenBMC.priv, whose private" \
+            "half is public on GitHub. Set SIGNING_KEY to your own" \
+            "private key, set SIGNING_PUBLIC_KEY if you sign outside the" \
+            "build, or set ALLOW_INSECURE_SIGNING=\"1\" to sign with it" \
+            "anyway. See https://github.com/openbmc/openbmc/issues/3615"
+    fi
 
     if [ "${INSECURE_KEY}" = "True" ] && [ -n "${SIGNING_PUBLIC_KEY}" ]; then
         echo "Using SIGNING_PUBLIC_KEY"
@@ -390,7 +406,8 @@ do_generate_static_alltar() {
 
     make_signatures image-bmc MANIFEST publickey
 
-    tar -h -cvf ${IMGDEPLOYDIR}/${IMAGE_NAME}.static.mtd.all.tar \
+    tar -h --sort=name --mtime="@${REPRODUCIBLE_TIMESTAMP_ROOTFS}" --owner=0 --group=0 --numeric-owner \
+        -cvf ${IMGDEPLOYDIR}/${IMAGE_NAME}.static.mtd.all.tar \
         image-bmc MANIFEST publickey ${signature_files}
 
     cd ${IMGDEPLOYDIR}
@@ -431,7 +448,8 @@ make_tar_of_images() {
     extra_files="$@"
 
     # Create the tar archive
-    tar -h -cvf ${IMGDEPLOYDIR}/${IMAGE_NAME}.$type.tar \
+    tar -h --sort=name --mtime="@${REPRODUCIBLE_TIMESTAMP_ROOTFS}" --owner=0 --group=0 --numeric-owner \
+        -cvf ${IMGDEPLOYDIR}/${IMAGE_NAME}.$type.tar \
         image-u-boot image-kernel image-rofs image-rwfs $extra_files
 
     cd ${IMGDEPLOYDIR}
@@ -623,7 +641,7 @@ do_generate_ext4_tar() {
     install -d boot-image
     install -m 644 ${DEPLOY_DIR_IMAGE}/${FLASH_KERNEL_IMAGE} boot-image/fitImage
     mk_empty_image_zeros boot-image.${FLASH_EXT4_BASETYPE} ${MMC_BOOT_PARTITION_SIZE}
-    mkfs.ext4 -F ${EXTRA_IMAGECMD:ext4} -d boot-image boot-image.${FLASH_EXT4_BASETYPE}
+    E2FSPROGS_FAKE_TIME="${REPRODUCIBLE_TIMESTAMP_ROOTFS}" mkfs.ext4 -F -U 00000000-0000-4000-8000-000000000002 ${EXTRA_IMAGECMD:ext4} -d boot-image boot-image.${FLASH_EXT4_BASETYPE}
     # Error codes 0-3 indicate successfull operation of fsck
     fsck.ext4 -pvfD boot-image.${FLASH_EXT4_BASETYPE} || [ $? -le 3 ]
     zstd -f -k -T0 -c -${ZSTD_COMPRESSION_LEVEL} boot-image.${FLASH_EXT4_BASETYPE} > boot-image.${FLASH_EXT4_BASETYPE}.zst

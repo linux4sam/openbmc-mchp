@@ -22,15 +22,16 @@ DEPENDS += " \
         ${PYTHON_PN}-pyyaml-native \
         autoconf-archive-native \
         libgpiod \
+        phosphor-dbus-interfaces \
         "
 
 SYSTEMD_SERVICE:${PN} += "op-vpd-parser.service"
 SYSTEMD_SERVICE:${PN} += "vpd-manager.service"
 
-S = "${WORKDIR}/git"
-
 PACKAGECONFIG ??= ""
-PACKAGECONFIG[ibm_system] = "-Dibm_system=enabled, -Dibm_system=disabled, libgpiod nlohmann-json cli11"
+PACKAGECONFIG[ibm_system] = "-Dibm_system=enabled, -Dibm_system=disabled, nlohmann-json cli11"
+PACKAGECONFIG[pgood-chassis-check] = "-Dpgood-chassis-check=enabled, -Dpgood-chassis-check=disabled,"
+SYSTEMD_SERVICE:${PN}:append = "${@bb.utils.contains('PACKAGECONFIG', 'pgood-chassis-check', ' pgood-chassis-check.service', '', d)}"
 
 EXTRA_OEMESON = " \
              -Dtests=disabled \

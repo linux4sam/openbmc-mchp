@@ -1,18 +1,25 @@
+SUMMARY = "Microchip Device Tree Overlays and FIT image"
 DESCRIPTION = "Compile Microchip SoCs board device tree overlays and pack them in a FIT image"
 SECTION = "bsp"
+HOMEPAGE = "https://github.com/linux4microchip/dt-overlay-mchp"
 LICENSE = "GPL-2.0-or-later & MIT"
 LIC_FILES_CHKSUM = "file://COPYING;md5=775626b7bc958bdcc525161f725ece0f \
                     file://LICENSES/GPL-2.0;md5=e6a75371ba4d16749254a51215d13f97 \
                     file://LICENSES/MIT;md5=e8f57dd048e186199433be2c41bd3d6d"
 
-inherit deploy
+inherit deploy devicetree
 
-S = "${WORKDIR}/git"
+# We must set S as devicetree.bbclass changes it from the default.
+S = "${UNPACKDIR}/${BP}"
+B = "${S}"
+
 PACKAGE_ARCH = "${MACHINE_ARCH}"
-DEPENDS = "virtual/kernel u-boot-mkimage-native dtc-native"
+DEPENDS:append = " u-boot-mkimage-native dtc-native gcc-cross-${TARGET_ARCH}"
 
-SRC_URI = "git://github.com/linux4microchip/dt-overlay-mchp.git;protocol=https;branch=master"
-SRCREV  = "b656f6b963e44199c4d6401d833a9c2e54cf1061"
+SRC_URI = "git://github.com/linux4microchip/dt-overlay-mchp.git;protocol=https;branch=master \
+           file://dtc-1.8-options.mk \
+          "
+SRCREV  = "9459fe45f461896bef9bf72bf91c16e6780eae1f"
 PV      = "1.0+git${SRCPV}"
 
 do_compile[depends] += "virtual/kernel:do_deploy virtual/kernel:do_shared_workdir"
@@ -26,7 +33,9 @@ do_compile () {
 
     if [ -d "${DT_MACHINE}" ]; then
         bbnote "Compiling DTBOs"
-        oe_runmake DTC=dtc KERNEL_DIR=${STAGING_KERNEL_DIR} KERNEL_BUILD_DIR=${KERNEL_PATH} ${DT_MACHINE}_dtbos
+        # The dt-overlay-mchp Makefile passes -Wno-graph_child_address, which
+        # dtc 1.8 rejects; dtc-1.8-options.mk removes it.
+        oe_runmake -f Makefile -f ${UNPACKDIR}/dtc-1.8-options.mk DTC=dtc KERNEL_DIR=${STAGING_KERNEL_DIR} KERNEL_BUILD_DIR=${KERNEL_PATH} ${DT_MACHINE}_dtbos
     else
         bbfatal "No DTBOs to compile"
     fi
@@ -34,7 +43,7 @@ do_compile () {
     # Over-ride itb target in Makefile
     if [ -e "${DT_MACHINE}.its" ]; then
         bbnote "Creating the FIT image"
-        DTC_OPTIONS="-Wno-unit_address_vs_reg -Wno-graph_child_address -Wno-pwms_property"
+        DTC_OPTIONS="-Wno-unit_address_vs_reg -Wno-pwms_property"
         mkimage -D "-i${DEPLOY_DIR_IMAGE} -p 1000 ${DTC_OPTIONS}" -f ${DT_MACHINE}.its ${DT_MACHINE}.itb
     else
         bbfatal "No its file to create FIT images"
@@ -60,11 +69,11 @@ do_install () {
 addtask deploy after do_install
 
 do_deploy () {
-    #bbnote "Copying ${fit_image_basename}.itb and source file to ${DEPLOYDIR}..."
+    # bbnote "Copying ${fit_image_basename}.itb and source file to ${DEPLOYDIR}..."
     if [ -e ${DT_MACHINE}.itb ]; then
         install ${DT_MACHINE}.itb ${DEPLOYDIR}/
         install ${DT_MACHINE}.its ${DEPLOYDIR}/
     fi;
 }
 
-FILES:${PN} = "/boot/*"
+FILES:${PN} += "/boot/*"

@@ -11,13 +11,12 @@ DEPENDS += " \
   sdbusplus \
   phosphor-dbus-interfaces \
 "
-SRCREV = "2b1b2b1c02c610ad3955e676fc7d3da634a7a880"
+SRCREV = "13378e527fafe30abed43be7cb433d3b2c87eadf"
 PV = "0.1+git${SRCPV}"
 PR = "r1"
 
 SRC_URI = "git://github.com/openbmc/bios-bmc-smm-error-logger;branch=main;protocol=https"
 
-S = "${WORKDIR}/git"
 SYSTEMD_SERVICE:${PN} += "xyz.openbmc_project.bios_bmc_smm_error_logger.service"
 
 inherit meson pkgconfig systemd

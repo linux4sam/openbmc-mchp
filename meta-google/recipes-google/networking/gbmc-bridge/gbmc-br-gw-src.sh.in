@@ -1,0 +1,1319 @@
+#!/bin/bash
+# Copyright 2021 Google LLC
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#      http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+[[ -n ${gbmc_br_gw_src_lib-} ]] && return
+
+# shellcheck source=meta-google/recipes-google/networking/network-sh/lib.sh
+source /usr/share/network/lib.sh || exit
+# shellcheck source=meta-google/recipes-google/networking/gbmc-net-common/gbmc-net-lib.sh
+source /usr/share/gbmc-net-lib.sh || exit
+# shellcheck source=meta-google/recipes-google/networking/gbmc-bridge/gbmc-br-lib.sh
+source /usr/share/gbmc-br-lib.sh || exit
+
+declare -A gbmc_br_gw_src_ips=()
+declare -A gbmc_br_gw_src_routes=()
+# Main table default routes (without src) we removed because gbmcbr has public
+# addresses, none of which can source traffic through them. Without a source
+# the kernel picks whatever address it likes, e.g. a NIC address out of the
+# front panel, so they are only put back once there is a source for them or
+# gbmcbr has no public addresses left.
+declare -A gbmc_br_gw_src_disabled=()
+gbmc_br_gw_defgw=
+# The NCSI interface, empty if there isn't one
+gbmc_br_gw_src_ncsi_if='@NCSI_IF@'
+
+# For tray, priorize the route sent by host BMC
+primary_ip_from_br=""
+
+# Address -> "<generation> <ip -6 route get 2000:: from address>". Only the
+# default routes and the policy rules decide where an address routes out of,
+# and every event changing them bumps the generation, see
+# gbmc_br_gw_src_rt_invalidate().
+declare -A gbmc_br_gw_src_rt_cache=()
+gbmc_br_gw_src_rt_gen=0
+
+# Default routes are shared with the BMCs behind gbmcbr by advertising route
+# prefixes whose first 64 bits are those of the route source, bytes 8..13 are
+# zero, and the upper 12 bits of the last hextet hold a value (low nibble 0):
+#   /125  One per default route, encoding the route metric (0..4095), e.g.
+#         2002:a05:66d0:476a::3200/125 for a front panel route (800 = 0x320).
+#         Bit 3 of the last hextet is spare and must be 0.
+#   /124  Exactly one, for the most preferred route, with value
+#         GBMC_BR_ADV_LEGACY_MARK (1 = ::10/124). Legacy trays only match /124
+#         and use the /64; metric-aware trays recognize the marker and ignore
+#         it, treating only unmarked /124s as legacy heads.
+GBMC_BR_ADV_LEGACY_MARK=1
+GBMC_BR_GW_SRC_ADV_CONFS=(/run/systemd/network/{00,}-bmc-gbmcbr.network.d/70-ip-hybrid-route.conf)
+# Routes we stop advertising are withdrawn with gbmc_br_ra_withdraw(), as RAs
+# just leaving them out don't remove them. Advertised route prefixes (with
+# length), starting with the ones a previous instance left behind, see
+# gbmc_br_gw_src_adv_load().
+declare -A gbmc_br_gw_src_adv_cur=()
+# Advertised route prefix (with length) that went missing -> uptime when we
+# withdraw it, after GBMC_BR_RA_GRACE seconds
+declare -A gbmc_br_gw_src_adv_gone=()
+
+# Advertised route prefix (with length) -> gateway, for trays
+declare -A gbmc_br_gw_src_br_routes=()
+# Advertised route prefix (with length) -> uptime when we give up on it coming
+# back, for trays, after GBMC_BR_RA_GRACE seconds. A
+# gbmc_ip_monitor_grace_start() map.
+# shellcheck disable=SC2034  # used by name
+declare -A gbmc_br_gw_src_br_gone=()
+# Installed default route metric -> "<gateway> <source>", for trays
+declare -A gbmc_br_gw_src_br_installed=()
+# Legacy heads have no on-link route for the stateless /80 of their own
+# allocations, only an unreachable route covering them, so they drop replies
+# to our SLAAC address. Advertise a /128 RA route for each SLAAC source we
+# install through an unmarked legacy /124 so the head routes replies back.
+GBMC_BR_GW_SRC_SLAAC_CONF=75-gw-src-slaac.conf
+declare -A gbmc_br_gw_src_br_slaac_cur=()
+
+# Main table default routes we own, the primary route and the routes through
+# the BMCs on gbmcbr, "<intf> <metric>" -> "<gateway> <source>". They are
+# also written to a networkd drop-in of their interface, otherwise networkd
+# flushes them as foreign routes whenever it reconfigures the interface, see
+# GBMC_NET_ROUTE_SRC_DIR.
+declare -A gbmc_br_gw_src_conf=()
+GBMC_BR_GW_SRC_CONF=75-gw-src.conf
+# Gateway -> policy routing table, as last written to our gbmcbr drop-in
+declare -A gbmc_br_gw_src_br_rts=()
+# The drop-ins of a previous instance would bring back routes we don't know
+# about on the next networkd reload, start over
+rm -f /run/systemd/network/{00,}-bmc-*.network.d/"$GBMC_BR_GW_SRC_CONF"
+
+# Maps a head default route metric to the metric of the tray route through the
+# head. The primary, front panel and NCSI routes (700, 800, 900) become 1070,
+# 1080 and 1090, and the always present front panel and NCSI fallbacks (1800,
+# 1900) become 2080 and 2090, so the tray picks the path the head is using
+# while still preferring any uplinks of its own.
+# Arguments:
+#   $1: Output variable for the tray metric
+#   $2: Head route metric
+# shellcheck disable=SC2034  # namerefs
+gbmc_br_tray_metric() {
+  local -n tray_metric_out="$1"
+  local metric="$2"
+  local base="$GBMC_ROUTE_METRIC_FALLBACK_OFFSET"
+  [[ $metric =~ ^[0-9]+$ ]] || return 1
+  (( metric < 2 * base && metric % base >= 100 && metric % 10 == 0 )) || return 1
+  tray_metric_out=$(( (metric / base + 1) * base + metric % base / 10 ))
+}
+
+# Builds an advertised prefix (without length) from a source address and a
+# 12-bit value (route metric for /125, or GBMC_BR_ADV_LEGACY_MARK for /124).
+# Arguments:
+#   $1: Output variable for the prefix
+#   $2: Route source address
+#   $3: 12-bit value (0..4095)
+# shellcheck disable=SC2034  # namerefs
+gbmc_br_adv_pfx() {
+  local -n adv_pfx_out="$1"
+  local src="$2"
+  local metric="$3"
+  [[ $metric =~ ^[0-9]+$ ]] && (( metric <= 4095 )) || return 1
+  local adv_bytes=()
+  ip_to_bytes adv_bytes "$src" || return
+  local i
+  for (( i = 8; i < 14; ++i )); do
+    adv_bytes[i]=0
+  done
+  adv_bytes[14]=$(( metric >> 4 ))
+  adv_bytes[15]=$(( (metric & 0x0f) << 4 ))
+  adv_pfx_out="$(ip_bytes_to_str adv_bytes)"
+}
+
+# Decodes the raw 12-bit value from an advertised prefix (without length).
+# Fails if the address isn't valid or any bits outside the /64 and the upper
+# 12 bits of the last hextet are set.
+# Arguments:
+#   $1: Output variable for the 12-bit value
+#   $2: Advertised prefix (without length)
+# shellcheck disable=SC2034  # namerefs
+gbmc_br_adv_metric() {
+  local -n adv_metric_out="$1"
+  local pfx="$2"
+  local adv_bytes=()
+  ip_to_bytes adv_bytes "$pfx" || return
+  local i
+  for (( i = 8; i < 14; ++i )); do
+    (( adv_bytes[i] == 0 )) || return 1
+  done
+  (( (adv_bytes[15] & 0x0f) == 0 )) || return 1
+  adv_metric_out=$(( (adv_bytes[14] << 4) | (adv_bytes[15] >> 4) ))
+}
+
+# Writes the drop-in with our routes for an interface, see
+# gbmc_br_gw_src_conf.
+# Arguments:
+#   $1: Interface
+gbmc_br_gw_src_conf_write() {
+  local intf="$1"
+  local -a metrics=()
+  local key
+  for key in "${!gbmc_br_gw_src_conf[@]}"; do
+    [[ $key == "$intf "* ]] && metrics+=("${key#* }")
+  done
+  local contents=
+  local -A want_rules=()
+  local -A want_tables=()
+  [[ $intf != gbmcbr ]] || gbmc_br_gw_src_br_rts=()
+  local metric
+  while read -r metric; do
+    [[ -n $metric ]] || continue
+    local data
+    read -ra data <<<"${gbmc_br_gw_src_conf["$intf $metric"]}"
+    contents+="[Route]"$'\n'"Gateway=${data[0]}"$'\n'"GatewayOnLink=true"$'\n'
+    contents+="Metric=$metric"$'\n'"PreferredSource=${data[1]}"$'\n'
+    # Traffic from our /80 returns through its most preferred gateway
+    local rt=
+    if [[ $intf == gbmcbr ]] && gbmc_br_gw_table rt "${data[0]}"; then
+      want_tables["$rt"]=1
+      gbmc_br_gw_src_br_rts["${data[0]}"]="$rt"
+      if (( ${gbmc_br_gw_src_ips["${data[1]}"]-16} <= 9 )) &&
+         [[ -z ${want_rules["${data[1]}/80"]-} ]]; then
+        want_rules["${data[1]}/80"]="$rt"
+      fi
+    fi
+  done < <(printf '%s\n' "${metrics[@]}" | sort -n)
+  if [[ $intf == gbmcbr ]]; then
+    local rt
+    while read -r rt; do
+      [[ -n $rt ]] || continue
+      gbmc_br_gw_table_route contents "$rt" || true
+    done < <(printf '%s\n' "${!want_tables[@]}" | sort -n)
+    local pfx
+    while read -r pfx; do
+      [[ -n $pfx ]] || continue
+      contents+="[RoutingPolicyRule]"$'\n'"From=$pfx"$'\n'"Table=${want_rules["$pfx"]}"$'\n'
+      contents+="Priority=$GBMC_BR_RA_RULE_PREF"$'\n'
+      gbmc_br_from_rule_set gw-src "$pfx" "${want_rules["$pfx"]}"
+    done < <(printf '%s\n' "${!want_rules[@]}" | sort)
+    local key
+    for key in "${!gbmc_br_from_rule_owners[@]}"; do
+      [[ $key == 'gw-src '* && -z ${want_rules["${key#* }"]-} ]] || continue
+      gbmc_br_from_rule_set gw-src "${key#* }"
+    done
+  fi
+  gbmc_net_networkd_write_dropin "$intf" "$GBMC_BR_GW_SRC_CONF" "$contents" || true
+}
+
+# Installs one of our default routes, see gbmc_br_gw_src_conf.
+# Arguments:
+#   $1: Interface
+#   $2: Gateway
+#   $3: Source address
+#   $4: Metric
+gbmc_br_gw_src_conf_add() {
+  local intf="$1"
+  local gw="$2"
+  local src="$3"
+  local metric="$4"
+  local key="$intf $metric"
+  # Matches the networkd [Route] exactly, including the protocol, so networkd
+  # leaves it alone
+  ip -6 route replace default via "$gw" dev "$intf" onlink src "$src" \
+    metric "$metric" proto static || return
+  # Only write the drop-in once the route is in place, one for a route the
+  # kernel refuses would reconfigure the interface for nothing. The route
+  # event for it only comes after we return.
+  if [[ ${gbmc_br_gw_src_conf["$key"]-} != "$gw $src" ]]; then
+    gbmc_br_gw_src_conf["$key"]="$gw $src"
+    gbmc_br_gw_src_conf_write "$intf"
+  fi
+}
+
+# Removes one of our default routes, see gbmc_br_gw_src_conf.
+# Arguments:
+#   $1: Interface
+#   $2: Gateway
+#   $3: Metric
+gbmc_br_gw_src_conf_del() {
+  local intf="$1"
+  local gw="$2"
+  local metric="$3"
+  local key="$intf $metric"
+  if [[ ${gbmc_br_gw_src_conf["$key"]-} == "$gw "* ]]; then
+    unset 'gbmc_br_gw_src_conf[$key]'
+    gbmc_br_gw_src_conf_write "$intf"
+  fi
+  ip -6 route del default via "$gw" dev "$intf" metric "$metric" 2>/dev/null
+}
+
+# Keeps the kernel in line with our routes on route events for them, putting
+# them back when something else removes them or replaces their source.
+# Arguments:
+#   $1: Route event action (add or del)
+#   $2: Route
+# Returns failure if it isn't one of our routes.
+gbmc_br_gw_src_conf_check() {
+  local action="$1"
+  local route="$2"
+  [[ $route =~ ' via '([^ ]+) ]] || return
+  local gw="${BASH_REMATCH[1]}"
+  [[ $route =~ ' dev '([^ ]+) ]] || return
+  local intf="${BASH_REMATCH[1]}"
+  [[ $route =~ ' metric '([0-9]+) ]] || return
+  local metric="${BASH_REMATCH[1]}"
+  local data
+  read -ra data <<<"${gbmc_br_gw_src_conf["$intf $metric"]-}"
+  [[ ${data[0]-} == "$gw" ]] || return
+  [[ " $route " == *' dead '* || " $route " == *' linkdown '* ]] && return 0
+  if [[ $action == del ]]; then
+    local flags=0
+    read -r flags <"/sys/class/net/$intf/flags" 2>/dev/null || return 0
+    (( (flags & 1) != 0 )) || return 0
+    echo "gBMC Bridge restoring route: $route" >&2
+    gbmc_br_gw_src_conf_add "$intf" "$gw" "${data[1]}" "$metric" || true
+    return 0
+  fi
+  # Ours, but put it back if something replaced its source
+  [[ $route == *" src ${data[1]} "* ]] && return 0
+  gbmc_br_gw_src_conf_add "$intf" "$gw" "${data[1]}" "$metric" || true
+  return 0
+}
+
+# Saves the source we picked for one of the default routes gbmc-ra
+# configures through networkd, see GBMC_NET_ROUTE_SRC_DIR.
+# Arguments:
+#   $1: Route
+#   $2: Source address, empty to remove it
+# Returns failure if networkd doesn't configure the route.
+gbmc_br_gw_src_save() {
+  local route="$1"
+  local src="$2"
+  [[ $route =~ ' via '([^ ]+) ]] || return
+  local gw="${BASH_REMATCH[1]}"
+  [[ $route =~ ' dev '([^ ]+) ]] || return
+  local intf="${BASH_REMATCH[1]}"
+  [[ $route =~ ' metric '([0-9]+) ]] || return
+  gbmc_net_route_src_set "$intf" "$gw" "${BASH_REMATCH[1]}" "$src"
+}
+
+gbmc_br_set_router() {
+  local defgw=
+  local route
+  for route in "${!gbmc_br_gw_src_routes[@]}"; do
+    if [[ $route != *' dev gbmcbr '* ]]; then
+      defgw=1
+      break
+    fi
+  done
+  # Make becoming a router sticky, if we ever have a default route we are
+  # always treated as a router. Otherwise, we end up reloading unnecessarily
+  # a number of times. The reload causes the network configuration to be
+  # reappplied with packet drops for a short amount of time.
+  [[ -z $defgw ]] && return
+  [[ $defgw == "$gbmc_br_gw_defgw" ]] && return
+  gbmc_br_gw_defgw="$defgw"
+  echo "gBMC Bridge enabling router RA" >&2
+
+  gbmc_net_networkd_write_dropin gbmcbr 50-defgw.conf \
+    "[IPv6SendRA]"$'\n'"RouterLifetimeSec=$GBMC_BR_RA_LIFETIME"
+}
+
+gbmc_br_config_primary_ip() {
+   local route=$1
+   local op=$2
+   local metric="$GBMC_ROUTE_METRIC_PRIMARY"
+
+   local route_new="$route"
+   if [[ $route =~ ^(.*)' metric '[0-9]+(.*)$ ]]; then
+     route_new="${BASH_REMATCH[1]}${BASH_REMATCH[2]}"
+   fi
+   local gw=''
+   local intf=''
+   local src=''
+   [[ $route =~ ' via '([^ ]+) ]] && gw="${BASH_REMATCH[1]}"
+   [[ $route =~ ' dev '([^ ]+) ]] && intf="${BASH_REMATCH[1]}"
+   [[ $route =~ ' src '([^ ]+) ]] && src="${BASH_REMATCH[1]}"
+   if [[ -z $gw || -z $intf ]]; then
+     echo "gBMC Bridge primary IP route $op (metric $metric): $route_new" >&2
+     # shellcheck disable=SC2086
+     ip route "$op" $route_new metric "$metric" 2>/dev/null
+     return
+   fi
+   if [[ "$op" == "del" ]]; then
+     # Only the routes the primary route is made from can take it away, not
+     # e.g. the fallback through the same router
+     if [[ $route =~ ' metric '([0-9]+) ]] &&
+        (( BASH_REMATCH[1] > GBMC_ROUTE_METRIC_PRIMARY_MAX )); then
+       return 0
+     fi
+     [[ ${gbmc_br_gw_src_conf["$intf $metric"]-} == "$gw "* ]] || return 0
+     echo "gBMC Bridge primary IP route $op (metric $metric): $route_new" >&2
+     gbmc_br_gw_src_conf_del "$intf" "$gw" "$metric"
+     return 0
+   fi
+   [[ -n $src && ${gbmc_br_gw_src_conf["$intf $metric"]-} != "$gw $src" ]] || return 0
+   echo "gBMC Bridge primary IP route $op (metric $metric): $route_new" >&2
+   # The kernel keeps a single default route per metric, so this replaces
+   # the primary route through any other interface
+   gbmc_br_gw_src_conf_add "$intf" "$gw" "$src" "$metric" || return
+   local key
+   for key in "${!gbmc_br_gw_src_conf[@]}"; do
+     [[ $key == *" $metric" && $key != "$intf $metric" ]] || continue
+     unset 'gbmc_br_gw_src_conf[$key]'
+     gbmc_br_gw_src_conf_write "${key% *}"
+   done
+}
+
+# Removes the primary routes a previous instance left behind that we don't
+# put back. networkd keeps the drop-ins we removed at startup until its next
+# reload, and keeps such a route until then.
+gbmc_br_gw_src_primary_reconcile() {
+  local metric="$GBMC_ROUTE_METRIC_PRIMARY"
+  local route
+  while read -r route; do
+    [[ $route == *" metric $metric "* ]] || continue
+    [[ $route =~ ' via '([^ ]+)' dev '([^ ]+) ]] || continue
+    local gw="${BASH_REMATCH[1]}"
+    local intf="${BASH_REMATCH[2]}"
+    [[ ${gbmc_br_gw_src_conf["$intf $metric"]-} != "$gw "* ]] || continue
+    echo "gBMC Bridge removing stale primary route: $route" >&2
+    ip -6 route del default via "$gw" dev "$intf" metric "$metric" 2>/dev/null || true
+  done < <(ip -6 route show default 2>/dev/null)
+}
+
+# Advertise all of our default routes, other than those through gbmcbr, to the
+# BMCs behind gbmcbr in order of preference. See GBMC_BR_GW_SRC_ADV_CONFS.
+gbmc_br_gw_src_adv_update() {
+  gbmc_ip_monitor_timer_cancel gbmc-br-gw-src-adv-update
+  local -A pfxs=()
+  # Routes that are still there but unusable, withdrawn without a grace period
+  local -A down=()
+  if (( ${#gbmc_br_gw_src_ips[@]} > 0 )); then
+    local primary_ip=''
+    gbmc_br_read_ip primary_ip
+    local have_primary='' pri_dev='' pri_gw='' pri_metric=''
+    local route
+    while read -r route; do
+      [[ $route =~ ' dev '([^ ]+) ]] || continue
+      local dev="${BASH_REMATCH[1]}"
+      [[ $dev == gbmcbr ]] && continue
+      [[ $route =~ ' src '([^ ]+) ]] || continue
+      local src="${BASH_REMATCH[1]}"
+      [[ $route =~ ' metric '([0-9]+) ]] || continue
+      local metric="${BASH_REMATCH[1]}"
+      local is_down=''
+      [[ " $route " == *' dead '* || " $route " == *' linkdown '* ]] && is_down=1
+      if [[ -z $is_down && -n $primary_ip && $src == "$primary_ip" &&
+            -n ${gbmc_br_gw_src_ips["$src"]-} &&
+            -z ${gbmc_br_from_ra_del_addrs["$src"]-} ]]; then
+        if (( metric == GBMC_ROUTE_METRIC_PRIMARY )); then
+          have_primary=1
+        elif (( metric <= GBMC_ROUTE_METRIC_PRIMARY_MAX )) &&
+             [[ $route =~ ' via '([^ ]+) ]] &&
+             { [[ -z $pri_metric ]] || (( metric < pri_metric )); }; then
+          pri_dev="$dev"
+          pri_gw="${BASH_REMATCH[1]}"
+          pri_metric="$metric"
+        fi
+      fi
+      local tray_metric
+      gbmc_br_tray_metric tray_metric "$metric" || continue
+      local pfx
+      gbmc_br_adv_pfx pfx "$src" "$metric" || continue
+      if [[ -n $is_down ]]; then
+        down["$pfx/125"]=1
+      else
+        pfxs["$pfx/125"]=1
+      fi
+    done < <(ip -6 route show default 2>/dev/null)
+    if [[ -z $have_primary && -n $pri_dev ]]; then
+      # Reconcile a primary route dropped mid-reconfigure or skipped on linkdown
+      # now that a live backing uplink route sourced from primary_ip exists.
+      local pri_ok=0
+      if [[ ${gbmc_br_gw_src_conf["$pri_dev $GBMC_ROUTE_METRIC_PRIMARY"]-} == "$pri_gw $primary_ip" ]]; then
+        gbmc_br_gw_src_conf_add "$pri_dev" "$pri_gw" "$primary_ip" "$GBMC_ROUTE_METRIC_PRIMARY" && pri_ok=1
+      elif gbmc_br_config_primary_ip "default via $pri_gw dev $pri_dev src $primary_ip" "replace"; then
+        pri_ok=1
+      fi
+      if (( pri_ok == 1 )); then
+        local pri_pfx
+        gbmc_br_adv_pfx pri_pfx "$primary_ip" "$GBMC_ROUTE_METRIC_PRIMARY" &&
+          pfxs["$pri_pfx/125"]=1
+      fi
+    fi
+  fi
+
+  local now
+  gbmc_ip_monitor_uptime now || return
+  local pfx
+  local next=
+  for pfx in "${!gbmc_br_gw_src_adv_cur[@]}"; do
+    [[ $pfx == */124 ]] && continue
+    if [[ -n ${pfxs["$pfx"]-} ]]; then
+      unset 'gbmc_br_gw_src_adv_gone[$pfx]'
+      continue
+    fi
+    if [[ -z ${down["$pfx"]-} ]]; then
+      # Keep advertising a route that went missing for a moment, e.g. while
+      # networkd reconfigures its interface and we put its source back
+      local deadline="${gbmc_br_gw_src_adv_gone["$pfx"]-}"
+      if [[ -z $deadline ]]; then
+        deadline=$(( now + GBMC_BR_RA_GRACE ))
+        gbmc_br_gw_src_adv_gone["$pfx"]=$deadline
+      fi
+      if (( deadline > now )); then
+        pfxs["$pfx"]=1
+        if [[ -z $next ]] || (( deadline < next )); then
+          next="$deadline"
+        fi
+        continue
+      fi
+    fi
+    unset 'gbmc_br_gw_src_adv_gone[$pfx]'
+    unset 'gbmc_br_gw_src_adv_cur[$pfx]'
+    gbmc_br_ra_withdraw IPv6RoutePrefix "$pfx"
+  done
+  # Derive a single marked /124 from the lowest-metric advertised /125 for
+  # legacy trays. Old /124s are withdrawn right away so a legacy tray never
+  # sees two /124s at once.
+  local best_metric=
+  local best_pfx=
+  for pfx in "${!pfxs[@]}"; do
+    local adv_m
+    gbmc_br_adv_metric adv_m "${pfx%/*}" || continue
+    if [[ -z $best_metric ]] || (( adv_m < best_metric )) ||
+       { (( adv_m == best_metric )) && [[ $pfx < $best_pfx ]]; }; then
+      best_metric="$adv_m"
+      best_pfx="$pfx"
+    fi
+  done
+  if [[ -n $best_pfx ]]; then
+    local legacy_pfx
+    if gbmc_br_adv_pfx legacy_pfx "${best_pfx%/*}" "$GBMC_BR_ADV_LEGACY_MARK"; then
+      pfxs["$legacy_pfx/124"]=1
+    fi
+  fi
+  for pfx in "${!gbmc_br_gw_src_adv_cur[@]}"; do
+    [[ $pfx == */124 && -z ${pfxs["$pfx"]-} ]] || continue
+    unset 'gbmc_br_gw_src_adv_gone[$pfx]'
+    unset 'gbmc_br_gw_src_adv_cur[$pfx]'
+    gbmc_br_ra_withdraw IPv6RoutePrefix "$pfx"
+  done
+  for pfx in "${!pfxs[@]}"; do
+    [[ -z ${gbmc_br_gw_src_adv_cur["$pfx"]-} ]] || continue
+    gbmc_br_gw_src_adv_cur["$pfx"]=1
+    gbmc_br_ra_unwithdraw IPv6RoutePrefix "$pfx"
+  done
+  if [[ -n $next ]]; then
+    gbmc_ip_monitor_timer gbmc-br-gw-src-adv $(( next - now ))
+  fi
+
+  local contents=
+  while read -r pfx; do
+    [[ -n $pfx ]] || continue
+    contents+="[IPv6RoutePrefix]"$'\n'"Route=$pfx"$'\n'
+    contents+="LifetimeSec=$GBMC_BR_RA_LIFETIME"$'\n'
+  done < <(printf '%s\n' "${!pfxs[@]}" | sort)
+
+  if gbmc_net_write_if_changed "$contents" "${GBMC_BR_GW_SRC_ADV_CONFS[@]}"; then
+    local adv_pfxs="${!pfxs[*]}"
+    echo "gBMC Bridge advertising default routes (${adv_pfxs:-none})" >&2
+  fi
+  return 0
+}
+
+# Picks up the routes a previous instance advertised, so the ones that are
+# gone get withdrawn.
+gbmc_br_gw_src_adv_load() {
+  local -a entries=()
+  gbmc_br_ra_conf_entries entries "${GBMC_BR_GW_SRC_ADV_CONFS[0]##*/}"
+  local entry
+  for entry in "${entries[@]}"; do
+    [[ $entry == 'IPv6RoutePrefix '*/12[45] ]] || continue
+    gbmc_br_gw_src_adv_cur["${entry#* }"]=1
+  done
+}
+gbmc_br_gw_src_adv_load
+
+# Picks up the legacy SLAAC /128 routes a previous instance advertised, so the
+# ones that are gone get withdrawn.
+gbmc_br_gw_src_br_slaac_load() {
+  local -a entries=()
+  gbmc_br_ra_conf_entries entries "$GBMC_BR_GW_SRC_SLAAC_CONF"
+  local entry
+  for entry in "${entries[@]}"; do
+    [[ $entry == 'IPv6RoutePrefix '*/128 ]] || continue
+    entry="${entry#* }"
+    gbmc_br_gw_src_br_slaac_cur["${entry%/128}"]=1
+  done
+}
+gbmc_br_gw_src_br_slaac_load
+
+gbmc_br_deprioritize_l2br() {
+  # return success if no l2br
+  [ -d "/sys/class/net/l2br" ] || return 0
+  if gbmc_net_networkd_write_dropin l2br 50-ra-metric.conf \
+      "[IPv6AcceptRA]"$'\n'"RouteMetric=$GBMC_ROUTE_METRIC_L2BR"; then
+    echo "gBMC Bridge deprioritizing l2br RA metric" >&2
+  fi
+}
+
+# Our addresses in the <pfx>:fd00::/72 the NIC advertises (9th byte 0xfd)
+# only belong on the upstream NIC path, never on the front panel or any other
+# uplink. gbmc-ncsi-ra records the prefix it learned the RA on in
+# /run/ncsi-ips/<intf>. Match on the /76 allocation (bytes 0..8 and the high
+# nibble of byte 9) so both the <pfx>:fd01:: subordinate root and the
+# <pfx>:fd00:<eui48> stateless address map to their NIC interface. Without
+# any recorded prefix, e.g. on platforms where the NIC doesn't send RAs, it is
+# assumed to be the NCSI interface.
+# Arguments:
+#   $1: Output variable for the NIC interface
+#   $2: Address
+# Returns failure if the address isn't one of the NIC addresses.
+# shellcheck disable=SC2034  # namerefs
+gbmc_br_gw_src_nic_dev() {
+  local -n nic_dev_out="$1"
+  local ip="$2"
+  local ip_bytes=()
+  ip_to_bytes ip_bytes "$ip" || return
+  (( ip_bytes[8] == 0xfd )) || return
+  local file
+  local have_ips=
+  for file in /run/ncsi-ips/*; do
+    [[ -f $file ]] || continue
+    have_ips=1
+    local ncsi_ip
+    read -r ncsi_ip <"$file" || continue
+    ip_same_pfx "$ip" "$ncsi_ip" 76 || continue
+    nic_dev_out="${file##*/}"
+    return 0
+  done
+  [[ -z $have_ips && -n $gbmc_br_gw_src_ncsi_if ]] || return
+  # An OOB /64 allocation (<pfx>::) also produces a <pfx>:fd00:<eui48>
+  # address on gbmcbr; don't mistake it for an NCSI address.
+  local other_ip
+  for other_ip in "${!gbmc_br_gw_src_ips[@]}"; do
+    (( ${gbmc_br_gw_src_ips["$other_ip"]} < 8 )) || continue
+    ip_same_pfx "$ip" "$other_ip" 64 && return 1
+  done
+  nic_dev_out="$gbmc_br_gw_src_ncsi_if"
+}
+
+# Checks whether an address is in a stateless :fd<x>0::/80 SLAAC range.
+gbmc_br_is_slaac() {
+  local slaac_bytes=()
+  ip_to_bytes slaac_bytes "$1" || return 1
+  (( slaac_bytes[8] == 0xfd && (slaac_bytes[9] & 0x0f) == 0 ))
+}
+
+# Disables the main table default routes of our networkd gateway drop-ins
+# (10-gateway*.conf) that aren't in the kernel at startup, as a previous
+# instance most likely removed them for lack of a source. Their owner only
+# puts them back on a reconfigure or a router change, so this brings them
+# back once there is a source for them.
+gbmc_br_gw_src_disabled_load() {
+  local -A have=()
+  local route
+  while read -r route; do
+    [[ $route =~ ' dev '([^ ]+).*' metric '([0-9]+) ]] || continue
+    have["${BASH_REMATCH[1]} ${BASH_REMATCH[2]}"]=1
+  done < <(ip -6 route show default 2>/dev/null)
+  local file
+  for file in /run/systemd/network/00-bmc-*.network.d/10-gateway*.conf; do
+    [[ -f $file ]] || continue
+    local intf="${file#/run/systemd/network/00-bmc-}"
+    intf="${intf%%.network.d/*}"
+    [[ $intf != gbmcbr ]] || continue
+    local contents=
+    IFS= read -r -d '' contents <"$file" || true
+    while [[ $contents == *'[Route]'* ]]; do
+      contents="${contents#*\[Route\]}"
+      local sec="${contents%%\[*}"
+      [[ $sec != *Table=* && $sec =~ Gateway=([^[:space:]]+) ]] || continue
+      local gw="${BASH_REMATCH[1]}"
+      [[ $sec =~ Metric=([0-9]+) ]] || continue
+      local metric="${BASH_REMATCH[1]}"
+      [[ -z ${have["$intf $metric"]-} ]] || continue
+      # The way the route events show it, see gbmc_br_gw_src_hook()
+      route="default via $gw dev $intf metric $metric"
+      [[ $sec != *GatewayOnLink=true* ]] || route+=' onlink'
+      route+=' pref medium'
+      echo "gBMC Bridge GW still disabled: $route" >&2
+      gbmc_br_gw_src_routes["$route"]=1
+      gbmc_br_gw_src_disabled["$route"]=1
+    done
+  done
+}
+
+# Invalidates the cached route lookups of our addresses on any event that
+# could change them.
+# Returns failure if the event can't change them.
+gbmc_br_gw_src_rt_invalidate() {
+  # shellcheck disable=SC2154
+  case "$change" in
+    rule|link) ;;
+    route)
+      # Only routes covering 2000::, e.g. default routes in any table
+      [[ $route =~ ^([a-z]+ )?(default|[0-9a-f:]+/[0-3])( |$) ]] || return
+      ;;
+    *) return 1 ;;
+  esac
+  (( ++gbmc_br_gw_src_rt_gen ))
+}
+
+# Looks up the route traffic from an address takes, see
+# gbmc_br_gw_src_rt_cache.
+# Arguments:
+#   $1: Output variable for the route
+#   $2: Address
+# shellcheck disable=SC2034  # namerefs
+gbmc_br_gw_src_rt_get() {
+  local -n rt_get_out="$1"
+  local ip="$2"
+  local cached="${gbmc_br_gw_src_rt_cache["$ip"]-}"
+  if [[ $cached == "$gbmc_br_gw_src_rt_gen "* ]]; then
+    rt_get_out="${cached#* }"
+    return 0
+  fi
+  rt_get_out="$(ip -6 route get 2000:: from "$ip" 2>/dev/null)"
+  gbmc_br_gw_src_rt_cache["$ip"]="$gbmc_br_gw_src_rt_gen $rt_get_out"
+}
+
+# Requests a gbmc_br_gw_src_update() once the pending events are processed,
+# as each of them can change the routes or addresses it picks from.
+gbmc_br_gw_src_update_later() {
+  gbmc_ip_monitor_idle gbmc-br-gw-src-update 1
+}
+
+# Same for gbmc_br_gw_src_adv_update()
+gbmc_br_gw_src_adv_update_later() {
+  gbmc_ip_monitor_idle gbmc-br-gw-src-adv-update 1
+}
+
+# Same for gbmc_br_gw_src_br_update()
+gbmc_br_gw_src_br_update_later() {
+  gbmc_ip_monitor_idle gbmc-br-gw-src-br-update 1
+}
+
+gbmc_br_gw_src_update() {
+  gbmc_ip_monitor_timer_cancel gbmc-br-gw-src-update
+  local route
+  local ip
+  # The lookups below never land on the routes we disabled, so without a
+  # policy rule for it, none of our addresses would ever bring one back.
+  # Addresses that would route out of the most preferred one if it were there
+  # count for it.
+  local dis_dev=
+  local dis_metric=
+  for route in "${!gbmc_br_gw_src_disabled[@]}"; do
+    [[ $route =~ ' dev '([^ ]+).*' metric '([0-9]+) ]] || continue
+    if [[ -z $dis_metric ]] || (( BASH_REMATCH[2] < dis_metric )); then
+      dis_dev="${BASH_REMATCH[1]}"
+      dis_metric="${BASH_REMATCH[2]}"
+    fi
+  done
+  # {dev}-{ip} -> {metric}
+  local -A dev_ip_to_metric=()
+  local has_public_ip=
+  for ip in "${!gbmc_br_gw_src_ips[@]}"; do
+    [[ -z ${gbmc_br_from_ra_del_addrs["$ip"]-} ]] || continue
+    has_public_ip=1
+    local rt
+    gbmc_br_gw_src_rt_get rt "$ip"
+    if [[ -n $dis_metric ]] && ! [[ "$rt" =~ ' metric '([0-9]+) &&
+          ${BASH_REMATCH[1]} -le $dis_metric ]]; then
+      dev_ip_to_metric["$dis_dev-$ip"]="$dis_metric"
+    fi
+    [[ "$rt" =~ ' dev '([^ ]+).*' metric '([^ ]+) ]] || continue
+    local rt_dev="${BASH_REMATCH[1]}"
+    local rt_metric="${BASH_REMATCH[2]}"
+    dev_ip_to_metric["$rt_dev-$ip"]="$rt_metric"
+  done
+  local primary_ip
+  gbmc_br_read_ip primary_ip
+  # {ip} -> {interface} for the addresses that only belong on one path: the
+  # NIC addresses, and the ones we configure in the gbmcbr prefixes of other
+  # BMCs (gbmc-br-from-ra), which share the 0xfd byte and only ever route
+  # through them, whatever the policy rules say at the moment
+  local -A ip_nic=()
+  for ip in "${!gbmc_br_gw_src_ips[@]}"; do
+    [[ -z ${gbmc_br_from_ra_del_addrs["$ip"]-} ]] || continue
+    local is_self_pfx=
+    local self_entry
+    # shellcheck disable=SC2154
+    for self_entry in "${gbmc_br_from_ra_self_ips[@]}"; do
+      local spfx="${self_entry%% *}"
+      if ip_same_pfx "$ip" "${spfx%/*}" "${spfx#*/}"; then
+        is_self_pfx=1
+        break
+      fi
+    done
+    if [[ -z $is_self_pfx ]]; then
+      local pfx
+      # shellcheck disable=SC2154
+      for pfx in "${!gbmc_br_from_ra_pfxs[@]}"; do
+        ip_same_pfx "$ip" "${pfx%/*}" "${pfx#*/}" && ip_nic["$ip"]=gbmcbr
+      done
+    fi
+    [[ -z ${ip_nic["$ip"]-} ]] || continue
+    local nic
+    gbmc_br_gw_src_nic_dev nic "$ip" && ip_nic["$ip"]="$nic"
+  done
+  local primary_route=
+  local primary_metric=
+  for route in "${!gbmc_br_gw_src_routes[@]}"; do
+    local new_src=
+    local new_slaac=2
+    local new_len=16
+    local new_metric="$GBMC_ROUTE_METRIC_UNSET"
+    [[ "$route" =~ dev' '([^ ]+) ]] || continue
+    local dev="${BASH_REMATCH[1]}"
+    for ip in "${!gbmc_br_gw_src_ips[@]}"; do
+      [[ -z ${gbmc_br_from_ra_del_addrs["$ip"]-} ]] || continue
+      # NIC addresses are only ever used on their NIC path. Which interface
+      # an address routes out of depends on policy rules that might not be
+      # in place yet, so don't rely on that for them.
+      if [[ -n ${ip_nic["$ip"]-} && ${ip_nic["$ip"]} != "$dev" ]]; then
+        continue
+      fi
+      # Always prefer non-SLAAC addresses over stateless :fd<x>0: SLAAC
+      # addresses; among those, prioritize the lowest route metric, then the
+      # shortest address, preferring the primary IP from DHCP on ties.
+      # Types of IP are:
+      #   1. Root /64 address (2620:15c:2c3:aaae::/64)
+      #      This is generally used by the OOB RJ45 port and is our primary preference
+      #   2. BMC subordinate root (2620:15c:2c3:aaae:fd01::/80)
+      #      From the NIC over NCSI with the /64 shared with the CN
+      #   3. BMC stateless (2620:15c:2c3:aaae:fd00:3c8d:20dc:263e/80)
+      #      Derived from the MAC; usable as fallback if no non-SLAAC IP exists
+      local metric="${dev_ip_to_metric["$dev-$ip"]-$(( GBMC_ROUTE_METRIC_UNSET + 1 ))}"
+      # NIC addresses always belong on their NIC path, even before the policy
+      # rules routing them out there exist
+      if [[ -n ${ip_nic["$ip"]-} ]] && (( metric > GBMC_ROUTE_METRIC_NIC_FALLBACK )); then
+        metric="$GBMC_ROUTE_METRIC_NIC_FALLBACK"
+      fi
+      (( metric <= GBMC_ROUTE_METRIC_UNSET )) || continue
+      local is_slaac=0
+      if gbmc_br_is_slaac "$ip"; then
+        is_slaac=1
+      fi
+      local ip_len="${gbmc_br_gw_src_ips["$ip"]}"
+      if (( is_slaac < new_slaac ||
+            (is_slaac == new_slaac &&
+             (metric < new_metric || (metric == new_metric && ip_len < new_len))) )); then
+        new_src="$ip"
+        new_slaac="$is_slaac"
+        new_len="$ip_len"
+        new_metric="$metric"
+      elif (( is_slaac == new_slaac && metric == new_metric && ip_len == 9 && new_len == 9 )); then
+        # 4. for hybrid mode we might get 2 ip with the same length and same
+        # metrics, we prefer the primary IP here. For tray BMC, prefer the
+        # primary ip from the host BMC.
+        # Real OOB for tray should have higher metrics and that will be always
+        # priorized and is not affected by this.
+        if [[ -z "$primary_ip_from_br" ]]; then
+          [[ "$ip" == "$primary_ip" ]] && new_src="$ip"
+        else
+          ip_same_pfx "$ip" "$primary_ip_from_br" 64 && new_src="$ip"
+        fi
+      fi
+    done
+    # The route without any source we gave it before
+    local cur_src=
+    local base_route="$route"
+    if [[ $route =~ ' src '([^ ]+) ]]; then
+      cur_src="${BASH_REMATCH[1]}"
+      base_route="${route/ src $cur_src / }"
+    fi
+    if (( new_len >= 16 )); then
+      if [[ -z $has_public_ip ]]; then
+        if [[ -n ${gbmc_br_gw_src_disabled["$base_route"]-} ]]; then
+          unset 'gbmc_br_gw_src_disabled[$base_route]'
+          unset 'gbmc_br_gw_src_routes[$route]'
+          # Only bring back a route networkd still configures, not one through
+          # a router we no longer use
+          gbmc_br_gw_src_save "$base_route" '' || continue
+          echo "gBMC Bridge Enabling GW without a source: $base_route" >&2
+          # shellcheck disable=SC2086
+          ip route replace $base_route proto static || true
+        elif [[ -n $cur_src ]]; then
+          local proto=
+          gbmc_br_gw_src_save "$base_route" '' && proto='proto static'
+          echo "gBMC Bridge Removing GW source [$cur_src]: $route" >&2
+          gbmc_br_config_primary_ip "$route" "del"
+          # shellcheck disable=SC2086
+          ip route change $base_route $proto && unset 'gbmc_br_gw_src_routes[$route]'
+        else
+          gbmc_br_config_primary_ip "$base_route" "del"
+          gbmc_br_gw_src_save "$base_route" '' || true
+        fi
+        continue
+      fi
+      [[ -n ${gbmc_br_gw_src_disabled["$base_route"]-} ]] && continue
+      echo "gBMC Bridge Disabling GW without a source: $route" >&2
+      # A source picked before, e.g. before the policy rules were in place,
+      # is no longer valid for this route
+      gbmc_br_config_primary_ip "$base_route" "del"
+      gbmc_br_gw_src_save "$base_route" '' || true
+      unset 'gbmc_br_gw_src_routes[$route]'
+      gbmc_br_gw_src_routes["$base_route"]=1
+      gbmc_br_gw_src_disabled["$base_route"]=1
+      # shellcheck disable=SC2086
+      ip route del $base_route 2>/dev/null || true
+      continue
+    fi
+    local rt_metric="$GBMC_ROUTE_METRIC_UNSET"  # Use a default that will be recognized as invalid
+    if [[ "$route" =~ ' metric '([^ ]+) ]]; then
+      rt_metric="${BASH_REMATCH[1]}"
+    fi
+    local primary=0
+    if (( rt_metric <= GBMC_ROUTE_METRIC_PRIMARY_MAX )) && [[ "$new_src" == "$primary_ip" ]]; then
+      primary=1
+    fi
+    if [[ -n ${gbmc_br_gw_src_disabled["$base_route"]-} ]]; then
+      unset 'gbmc_br_gw_src_disabled[$base_route]'
+      unset 'gbmc_br_gw_src_routes[$route]'
+      # Only bring back a route networkd still configures, not one through a
+      # router we no longer use
+      gbmc_br_gw_src_save "$base_route" "$new_src" || continue
+      echo "gBMC Bridge Enabling GW with source [$new_src]: $route" >&2
+      # shellcheck disable=SC2086
+      ip route replace $base_route src "$new_src" proto static || true
+    elif [[ $route != *" src $new_src "* ]]; then
+      # Routes networkd configures get the source in their networkd [Route]
+      # too, and need to match it exactly
+      local proto=
+      gbmc_br_gw_src_save "$base_route" "$new_src" && proto='proto static'
+      echo "gBMC Bridge Updating GW source [$new_src]: $route" >&2
+      # Keep the primary route, it is put in place below
+      (( primary == 1 )) || gbmc_br_config_primary_ip "$route" "del"
+      # shellcheck disable=SC2086
+      ip route change $base_route src "$new_src" $proto && unset 'gbmc_br_gw_src_routes[$route]'
+    fi
+    (( primary == 1 )) || continue
+    if [[ -z $primary_route ]] || (( rt_metric < primary_metric )); then
+      primary_route="$base_route src $new_src"
+      primary_metric="$rt_metric"
+    fi
+  done
+  # Add primary src ip for the GW, copied from the most preferred route
+  # sourced from it. Several of them would replace each other otherwise.
+  if [[ -n $primary_route ]]; then
+    gbmc_br_config_primary_ip "$primary_route" "replace"
+  else
+    # Nothing to copy it from, so the primary route goes too, but only once
+    # the kernel agrees. The route events can trail the kernel by tens of
+    # seconds at boot, and networkd removes and re-adds an uplink route when
+    # its [Route] changes (e.g. when we set its source), so a route missing
+    # from gbmc_br_gw_src_routes is often already back.
+    local key data kroute
+    for key in "${!gbmc_br_gw_src_conf[@]}"; do
+      [[ $key == *" $GBMC_ROUTE_METRIC_PRIMARY" ]] || continue
+      read -ra data <<<"${gbmc_br_gw_src_conf["$key"]}"
+      local via="default via ${data[0]} dev ${key% *}"
+      local gone=1
+      while read -r kroute; do
+        [[ $kroute == "$via "* && " $kroute " != *' dead '* &&
+           " $kroute " != *' linkdown '* &&
+           $kroute =~ ' metric '([0-9]+) ]] || continue
+        if (( BASH_REMATCH[1] != GBMC_ROUTE_METRIC_PRIMARY &&
+              BASH_REMATCH[1] <= GBMC_ROUTE_METRIC_PRIMARY_MAX )); then
+          gone=
+          break
+        fi
+      done < <(ip -6 route show default 2>/dev/null)
+      [[ -z $gone ]] || gbmc_br_config_primary_ip "$via" "del"
+    done
+  fi
+  gbmc_br_gw_src_adv_update
+}
+
+# Picks our gbmcbr address to source traffic through the head for an
+# advertised prefix, preferring non-SLAAC over stateless :fd<x>0: SLAAC and
+# then the shortest one in the same /64.
+# Arguments:
+#   $1: Output variable for the source address
+#   $2: Advertised prefix (without length)
+gbmc_br_gw_src_br_src() {
+  local -n br_src_out="$1"
+  local pfx="$2"
+  br_src_out=
+  local best_slaac=2
+  local best_len=16
+  local ip
+  for ip in "${!gbmc_br_gw_src_ips[@]}"; do
+    [[ -z ${gbmc_br_from_ra_del_addrs["$ip"]-} ]] || continue
+    ip_same_pfx "$ip" "$pfx" 64 || continue
+    local is_slaac=0
+    if gbmc_br_is_slaac "$ip"; then
+      is_slaac=1
+    fi
+    local len="${gbmc_br_gw_src_ips["$ip"]}"
+    # Break ties by address so the choice doesn't depend on the map order
+    if (( is_slaac < best_slaac || (is_slaac == best_slaac && len < best_len) )) ||
+       { (( is_slaac == best_slaac && len == best_len )) && [[ $ip < $br_src_out ]]; }; then
+      br_src_out="$ip"
+      best_slaac="$is_slaac"
+      best_len="$len"
+    fi
+  done
+  [[ -n $br_src_out ]]
+}
+
+# Forgets an advertisement from the head that was removed and didn't come back
+# within the grace period, see gbmc_ip_monitor_grace_expire().
+# Arguments:
+#   $1: Advertised prefix (with length)
+gbmc_br_gw_src_br_forget() {
+  local pfx="$1"
+  # Make sure we didn't miss it coming back
+  [[ -z "$(ip -6 route show "$pfx" dev gbmcbr 2>/dev/null)" ]] || return 0
+  echo "gBMC Bridge default route advertisement removed: $pfx" >&2
+  unset 'gbmc_br_gw_src_br_routes[$pfx]'
+  # gbmc_br_from_ra_pfx_gw() can depend on it
+  gbmc_ip_monitor_defer
+}
+
+# Advertises a /128 RA route on gbmcbr for every SLAAC source currently used
+# through a legacy head, and withdraws any that are no longer needed.
+# Arguments:
+#   $@: Wanted SLAAC addresses
+gbmc_br_gw_src_br_slaac_update() {
+  local -A slaac_want=()
+  local ip
+  for ip in "$@"; do
+    slaac_want["$ip"]=1
+  done
+  for ip in "${!gbmc_br_gw_src_br_slaac_cur[@]}"; do
+    [[ -z ${slaac_want["$ip"]-} ]] || continue
+    unset 'gbmc_br_gw_src_br_slaac_cur[$ip]'
+    gbmc_br_ra_withdraw IPv6RoutePrefix "$ip/128"
+  done
+  for ip in "${!slaac_want[@]}"; do
+    [[ -z ${gbmc_br_gw_src_br_slaac_cur["$ip"]-} ]] || continue
+    gbmc_br_gw_src_br_slaac_cur["$ip"]=1
+    gbmc_br_ra_unwithdraw IPv6RoutePrefix "$ip/128"
+  done
+
+  local contents=
+  while read -r ip; do
+    [[ -n $ip ]] || continue
+    contents+="[IPv6RoutePrefix]"$'\n'"Route=$ip/128"$'\n'
+    contents+="LifetimeSec=$GBMC_BR_RA_LIFETIME"$'\n'
+  done < <(printf '%s\n' "${!slaac_want[@]}" | sort)
+
+  if gbmc_net_networkd_write_dropin gbmcbr "$GBMC_BR_GW_SRC_SLAAC_CONF" "$contents"; then
+    local adv_ips="${!slaac_want[*]}"
+    echo "gBMC Bridge advertising legacy SLAAC routes (${adv_ips:-none})" >&2
+  fi
+  return 0
+}
+
+# Installs a default route through the head for every route it advertises,
+# see gbmc_br_tray_metric(), and removes the ones no longer advertised.
+gbmc_br_gw_src_br_update() {
+  gbmc_ip_monitor_timer_cancel gbmc-br-gw-src-br-update
+  # Several BMCs on gbmcbr can advertise routes with the same metric, offset
+  # them by the rank of their gateway so they don't replace each other
+  local -A gw_rank=()
+  local gw
+  while read -r gw; do
+    [[ -n $gw ]] && gw_rank["$gw"]=${#gw_rank[@]}
+  done < <(printf '%s\n' "${gbmc_br_gw_src_br_routes[@]}" | sort -u)
+
+  local -A want=()
+  local -A want_legacy_slaac=()
+  local best_metric=
+  local best_pfx=
+  local pfx
+  for pfx in "${!gbmc_br_gw_src_br_routes[@]}"; do
+    local gw="${gbmc_br_gw_src_br_routes["$pfx"]}"
+    local addr="${pfx%/*}"
+    local metric tray_metric
+    if [[ $pfx == */124 ]]; then
+      tray_metric="$GBMC_ROUTE_METRIC_TRAY_LEGACY"
+    else
+      gbmc_br_adv_metric metric "$addr" || continue
+      gbmc_br_tray_metric tray_metric "$metric" || continue
+    fi
+    (( tray_metric += gw_rank["$gw"] ))
+    if [[ -z $best_metric ]] || (( tray_metric < best_metric )); then
+      best_metric="$tray_metric"
+      best_pfx="$addr"
+    fi
+    local src
+    gbmc_br_gw_src_br_src src "$addr" || continue
+    want["$tray_metric"]="$gw $src"
+    if [[ $pfx == */124 ]] && gbmc_br_is_slaac "$src"; then
+      want_legacy_slaac["$tray_metric"]="$src"
+    fi
+  done
+
+  local metric
+  for metric in "${!gbmc_br_gw_src_br_installed[@]}"; do
+    local data
+    read -ra data <<<"${gbmc_br_gw_src_br_installed["$metric"]}"
+    [[ ${want["$metric"]-} == "${data[0]} "* ]] && continue
+    echo "gBMC Bridge removing default route via ${data[0]} src ${data[1]-} metric $metric" >&2
+    unset 'gbmc_br_gw_src_br_installed[$metric]'
+    gbmc_br_gw_src_conf_del gbmcbr "${data[0]}" "$metric" || true
+  done
+  for metric in "${!want[@]}"; do
+    [[ ${gbmc_br_gw_src_br_installed["$metric"]-} == "${want["$metric"]}" ]] && continue
+    local data
+    read -ra data <<<"${want["$metric"]}"
+    echo "gBMC Bridge adding default route via ${data[0]} src ${data[1]} metric $metric" >&2
+    # Mark it installed first so the route events for it are ignored
+    gbmc_br_gw_src_br_installed["$metric"]="${want["$metric"]}"
+    # Also in our gbmcbr drop-in, otherwise every gbmcbr reconfigure flushes
+    # it until we put it back
+    if ! gbmc_br_gw_src_conf_add gbmcbr "${data[0]}" "${data[1]}" "$metric"; then
+      unset 'gbmc_br_gw_src_br_installed[$metric]'
+      gbmc_br_gw_src_conf_del gbmcbr "${data[0]}" "$metric" || true
+    fi
+  done
+
+  local -A want_slaac=()
+  for metric in "${!want_legacy_slaac[@]}"; do
+    [[ -n ${gbmc_br_gw_src_br_installed["$metric"]-} ]] || continue
+    want_slaac["${want_legacy_slaac["$metric"]}"]=1
+  done
+  gbmc_br_gw_src_br_slaac_update "${!want_slaac[@]}"
+
+  # Follow a gateway moving to another policy routing table, see
+  # gbmc_br_gw_table_hook()
+  local rt
+  for gw in "${!gbmc_br_gw_src_br_rts[@]}"; do
+    gbmc_br_gw_table rt "$gw" && [[ $rt == "${gbmc_br_gw_src_br_rts["$gw"]}" ]] &&
+      continue
+    gbmc_br_gw_src_conf_write gbmcbr
+    break
+  done
+
+  # Prefer sourcing from the same /64 as the path the head is using
+  if [[ "$best_pfx" != "$primary_ip_from_br" ]]; then
+    if [[ -n "$best_pfx" ]]; then
+      echo "Change preferred src from bridge RA: $best_pfx" >&2
+      primary_ip_from_br="$best_pfx"
+      gbmc_br_deprioritize_l2br
+    else
+      echo "Remove preferred src from bridge RA: $primary_ip_from_br" >&2
+      primary_ip_from_br=""
+    fi
+    gbmc_br_gw_src_update_later
+  fi
+}
+
+gbmc_br_gw_src_hook() {
+  local br_route_regex='^[0-9a-f:]+/12[45] .*dev gbmcbr( |$)'
+  gbmc_br_gw_src_rt_invalidate || true
+  # shellcheck disable=SC2154
+  if [[ $change == init || $change == defer ]]; then
+    if [[ $change == init ]]; then
+      gbmc_br_gw_src_disabled_load
+      gbmc_br_gw_src_update
+      gbmc_br_gw_src_primary_reconcile
+    fi
+    gbmc_br_gw_src_br_update
+  # The source we pick for a gateway depends on which interface our addresses
+  # route out of, which policy rules can change without any route or address
+  # events. Only the rules for sources matter, and they come in bursts, so
+  # update at most once a second.
+  elif [[ $change == rule ]]; then
+    [[ $rule == *'from '* && $rule != *'from all '* ]] || return 0
+    gbmc_br_gw_src_update_later
+  elif [[ $change == timer && $timer == gbmc-br-gw-src-update ]]; then
+    gbmc_br_gw_src_update
+  elif [[ $change == timer && $timer == gbmc-br-gw-src-adv-update ]]; then
+    gbmc_br_gw_src_adv_update
+  elif [[ $change == timer && $timer == gbmc-br-gw-src-br-update ]]; then
+    gbmc_br_gw_src_br_update
+  elif [[ $change == timer && $timer == gbmc-br-gw-src-adv ]]; then
+    gbmc_br_gw_src_adv_update
+  elif [[ $change == timer && $timer == gbmc-br-gw-src-br ]]; then
+    gbmc_ip_monitor_grace_expire gbmc_br_gw_src_br_gone gbmc-br-gw-src-br \
+      gbmc_br_gw_src_br_forget
+    gbmc_br_gw_src_br_update
+  elif [[ $change == link ]]; then
+    # Routes going linkdown don't generate route events. Link events come in
+    # bursts and the update runs `ip route show`, so batch them.
+    gbmc_br_gw_src_adv_update_later
+  # We only want to match default gateway routes that are dynamic
+  # (have an expiration time). These will be updated with our preferred
+  # source.
+  elif [[ $change == route && $route == 'default '*':'* ]]; then
+    # ignore everything except main table
+    [[ $route == *" table "* ]] && return
+    # Default routes on gbmcbr are only ever installed by
+    # gbmc_br_gw_src_br_update(). Put ours back if something else (like a
+    # networkd reconfigure) removes them or strips their source, and reconcile
+    # any left over from a previous instance.
+    if [[ $route == *' dev gbmcbr '* ]]; then
+      if [[ $route =~ ' via '([^ ]+).*' metric '([0-9]+) ]]; then
+        local br_gw="${BASH_REMATCH[1]}"
+        local br_metric="${BASH_REMATCH[2]}"
+        if [[ -n ${gbmc_br_gw_src_br_installed["$br_metric"]-} ]]; then
+          if [[ $action == del ]]; then
+            unset 'gbmc_br_gw_src_br_installed[$br_metric]'
+            gbmc_ip_monitor_defer
+          else
+            gbmc_br_gw_src_conf_check "$action" "$route" || true
+          fi
+        elif [[ $action == add ]]; then
+          gbmc_br_gw_src_br_installed["$br_metric"]="$br_gw"
+          gbmc_ip_monitor_defer
+        fi
+      fi
+      return 0
+    fi
+    # ignore the primary route as this script fully controls it
+    if [[ $route == *" metric $GBMC_ROUTE_METRIC_PRIMARY "* ]]; then
+      gbmc_br_gw_src_conf_check "$action" "$route" || true
+      gbmc_br_gw_src_adv_update_later
+      return
+    fi
+    # ignore RA from systemd on standard RA
+    [[ $route == *" proto ra "* && $route == *" dev l2br "* ]] && return
+    # ignore dead route and linkdown route
+    if [[ $route == *" dead "* || $route == *" linkdown "* ]]; then
+      gbmc_br_gw_src_adv_update_later
+      return
+    fi
+
+    local expires_regex='^(.*)( +expires +[^ ]+)(.*)$'
+    if [[ $route =~ $expires_regex ]]; then
+      route="${BASH_REMATCH[1]}${BASH_REMATCH[3]}"
+    fi
+    local proto_regex='^(.*)( +proto +[^ ]+)(.*)$'
+    if [[ $route =~ $proto_regex ]]; then
+      route="${BASH_REMATCH[1]}${BASH_REMATCH[3]}"
+    fi
+    # Replacing a default route, e.g. when gbmc-ra switches routers, doesn't
+    # report the one it replaced as deleted. Only routes on the same link, as
+    # networkd appends rather than replaces, so same metric routes on other
+    # links can coexist.
+    if [[ $action == add && $route =~ ' metric '([0-9]+)' ' ]]; then
+      local same_metric=" metric ${BASH_REMATCH[1]} "
+      local same_dev=
+      [[ $route =~ ' dev '([^ ]+)' ' ]] && same_dev="${BASH_REMATCH[0]}"
+      local via_dev=
+      [[ $route =~ ' via '([^ ]+)' dev '([^ ]+)' ' ]] && via_dev="${BASH_REMATCH[0]}"
+      local key
+      for key in "${!gbmc_br_gw_src_routes[@]}"; do
+        [[ $key != "$route" && $key == *"$same_dev"* && $key == *"$same_metric"* ]] ||
+          continue
+        # Only a route through another router takes the primary route with it
+        if [[ $key == *' src '* && $key != *"$via_dev"* ]]; then
+          gbmc_br_config_primary_ip "$key" "del"
+        fi
+        unset 'gbmc_br_gw_src_routes[$key]'
+        unset 'gbmc_br_gw_src_disabled[$key]'
+      done
+    fi
+    if [[ $action == add && -n ${gbmc_br_gw_src_disabled["$route"]-} ]]; then
+      # Put back by its owner (e.g. a networkd reconfigure) while still
+      # without a source, disable it again
+      unset 'gbmc_br_gw_src_disabled[$route]'
+      gbmc_br_gw_src_update_later
+    elif [[ $action == del && -n ${gbmc_br_gw_src_disabled["$route"]-} ]]; then
+      # Our own removal
+      return 0
+    elif [[ $action == add && -z ${gbmc_br_gw_src_routes["$route"]} ]]; then
+      gbmc_br_gw_src_routes["$route"]=1
+      gbmc_br_gw_src_update_later
+      gbmc_br_set_router
+    elif [[ $action == del && -n "${gbmc_br_gw_src_routes["$route"]}" ]]; then
+      unset 'gbmc_br_gw_src_routes[$route]'
+      gbmc_br_gw_src_update_later
+      gbmc_br_set_router
+    fi
+  # Match only global IP addresses on the bridge that are non-ULA addresses.
+  # So 2002:af4:3480:2248:fd00:6345:3069:9186 would be
+  # matched as the preferred source IP for outoging traffic.
+  elif [[ $change == addr && $intf == gbmcbr && $scope == global ]] &&
+       [[ $fam == inet6 && $flags != *tentative* ]]; then
+    local ip_bytes=()
+    if ! ip_to_bytes ip_bytes "$ip"; then
+      echo "gBMC Bridge Ensure RA Invalid IP: $ip" >&2
+      return 1
+    fi
+    # Ignore ULAs
+    if (( (ip_bytes[0] & 0xfe) == 0xfc )); then
+      return 0
+    fi
+    if [[ $action == add ]]; then
+      local i=0
+      local non_zero=0
+      for (( i=0; i<16; ++i )); do
+        if (( ip_bytes[i] != 0 )); then
+          non_zero="$i"
+        fi
+      done
+      gbmc_br_gw_src_ips["$ip"]="$non_zero"
+      unset 'gbmc_br_gw_src_rt_cache[$ip]'
+    elif [[ $action == del ]]; then
+      unset 'gbmc_br_gw_src_ips[$ip]'
+      unset 'gbmc_br_gw_src_rt_cache[$ip]'
+      # The kernel will remove source addresses on routes if none of the interfaces
+      # have the source address any longer. Just assume it is pruned and
+      # it will end up getting fixed later.
+      for route in "${!gbmc_br_gw_src_routes[@]}"; do
+        if [[ $route == *" src $ip "* ]]; then
+          unset 'gbmc_br_gw_src_routes[$route]'
+          local route_regex='^(.*) src [^ ]+(.*)$'
+          if [[ $route =~ $route_regex ]]; then
+            local new_route_key="${BASH_REMATCH[1]}${BASH_REMATCH[2]}"
+            gbmc_br_gw_src_routes["$new_route_key"]=1
+          fi
+        fi
+      done
+    fi
+    gbmc_br_gw_src_update_later
+    # Our sources for the routes through the head might have changed
+    gbmc_br_gw_src_br_update_later
+  # check route on gbmcbr with /124 or /125 address
+  elif [[ $change == route && $route =~ $br_route_regex ]]; then
+    local brpfx="${route%% *}"
+    local br_mark=
+    if [[ $brpfx == */124 ]] &&
+       gbmc_br_adv_metric br_mark "${brpfx%/*}" &&
+       (( br_mark == GBMC_BR_ADV_LEGACY_MARK )); then
+      return 0
+    fi
+    if [[ $action == add ]]; then
+      [[ $route =~ ' via '([^ ]+) ]] || return 0
+      local gw="${BASH_REMATCH[1]}"
+      gbmc_ip_monitor_grace_clear gbmc_br_gw_src_br_gone "$brpfx"
+      # Legacy heads only advertise one /124 at a time and overwrite it without
+      # withdrawing the old prefix, so a new legacy /124 from the same gateway
+      # supersedes any prior legacy /124 from it immediately.
+      if [[ $brpfx == */124 ]]; then
+        local old_pfx
+        for old_pfx in "${!gbmc_br_gw_src_br_routes[@]}"; do
+          [[ $old_pfx == */124 && $old_pfx != "$brpfx" &&
+             ${gbmc_br_gw_src_br_routes["$old_pfx"]} == "$gw" ]] || continue
+          gbmc_ip_monitor_grace_clear gbmc_br_gw_src_br_gone "$old_pfx"
+          unset 'gbmc_br_gw_src_br_routes[$old_pfx]'
+          gbmc_ip_monitor_defer
+        done
+      fi
+      if [[ ${gbmc_br_gw_src_br_routes["$brpfx"]-} != "$gw" ]]; then
+        gbmc_br_gw_src_br_routes["$brpfx"]="$gw"
+        gbmc_ip_monitor_defer
+      fi
+    elif [[ -n ${gbmc_br_gw_src_br_routes["$brpfx"]-} ]]; then
+      gbmc_ip_monitor_grace_start gbmc_br_gw_src_br_gone "$brpfx" \
+        "$GBMC_BR_RA_GRACE" gbmc-br-gw-src-br
+    fi
+  fi
+}
+
+GBMC_IP_MONITOR_HOOKS+=(gbmc_br_gw_src_hook)
+
+gbmc_br_gw_src_lib=1

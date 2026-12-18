@@ -1,0 +1,14 @@
+#!/bin/sh
+
+cd @PTEST_PATH@/tests/ || exit 1
+
+run() {
+    if "./$1"; then
+        echo "PASS: lz4/$2"
+    else
+        echo "FAIL: lz4/$2"
+    fi
+}
+
+run frametest test_frame
+run unittest test_unit
