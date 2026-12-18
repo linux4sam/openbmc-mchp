@@ -1,0 +1,80 @@
+From 1fc21bc52f6cb227863fdf972e7018cf9e200341 Mon Sep 17 00:00:00 2001
+From: Francisco Mateo <franciscoantonio.mateo@microchip.com>
+Date: Tue, 25 Nov 2025 11:24:23 +0100
+Subject: [PATCH 1/2] Add custom sama7g5ek thermo8 overlay
+
+Upstream-Status: Inappropriate [platform-specific customization]
+---
+ sama7g5ek.its                    | 17 +++++++++++++++++
+ sama7g5ek/sama7g5ek_thermo8.dtso | 25 +++++++++++++++++++++++++
+ 2 files changed, 42 insertions(+)
+ create mode 100644 sama7g5ek/sama7g5ek_thermo8.dtso
+
+diff --git a/sama7g5ek.its b/sama7g5ek.its
+index f49318a..6c4ebca 100644
+--- a/sama7g5ek.its
++++ b/sama7g5ek.its
+@@ -158,6 +158,18 @@
+ 				algo = "sha256";
+ 			};
+ 		};
++
++		fdt_thermo8 {
++			description = "Device Tree blob Thermo 8 Click overlay";
++			data = /incbin/("./sama7g5ek/sama7g5ek_thermo8.dtbo");
++			type = "flat_dt";
++			arch = "arm";
++			compression = "none";
++			load = <0x61800000>;
++			hash {
++				algo = "sha256";
++			};
++		};
+ 	};
+ 
+ 	configurations {
+@@ -223,5 +235,10 @@
+ 			description = "FDT overlay blob for MikroE LIN Click (responder)";
+ 			fdt = "fdt_mikro_lin_responder";
+ 		};
++
++		thermo8 {
++			description = "FDT overlay blob for Thermo 8 Click";
++			fdt = "fdt_thermo8";
++		};
+ 	};
+ };
+diff --git a/sama7g5ek/sama7g5ek_thermo8.dtso b/sama7g5ek/sama7g5ek_thermo8.dtso
+new file mode 100644
+index 0000000..32a050c
+--- /dev/null
++++ b/sama7g5ek/sama7g5ek_thermo8.dtso
+@@ -0,0 +1,25 @@
++// SPDX-License-Identifier: (GPL-2.0+ OR MIT)
++/*
++ *  Device Tree overlay for SAMA7G5-EK board
++ *  to add a Thermo 8 Click sensor (MCP9808) on mikroBUS1 (FLEXCOM9 I2C)
++ *
++ *  Copyright (c) 2025 Microchip Technology Inc. and its subsidiaries
++ *
++ *  Author: Francisco A. Mateo <franciscoantonio.mateo@microchip.com>
++ */
++
++/dts-v1/;
++/plugin/;
++
++#include "sama7g5-pinfunc.h"
++
++&i2c9 {
++	status = "okay";
++	#address-cells = <1>;
++	#size-cells = <0>;
++
++	mcp9808@18 {
++		compatible = "jedec,jc-42.4-temp";
++		reg = <0x18>; // Default I2C address for MCP9808
++	};
++};
+-- 
+2.34.1
+

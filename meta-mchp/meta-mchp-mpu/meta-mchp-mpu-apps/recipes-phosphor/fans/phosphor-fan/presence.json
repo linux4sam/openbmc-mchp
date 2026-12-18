@@ -1,0 +1,15 @@
+[
+  {
+    "name": "fan0",
+    "path": "/system/chassis/motherboard/fan0",
+    "methods": [
+      {
+        "type": "tach",
+        "sensors": ["Fanclick_sensor"]
+      }
+    ],
+    "rpolicy": {
+      "type": "anyof"
+    }
+  }
+]

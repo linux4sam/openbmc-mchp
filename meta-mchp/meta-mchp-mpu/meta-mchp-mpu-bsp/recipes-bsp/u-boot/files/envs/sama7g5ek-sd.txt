@@ -20,7 +20,7 @@ setmmcargs=setenv bootargs ${origbootargs} root=LABEL=${rootfs}
 
 bootcmd=setenv origbootargs ${bootargs}; run bootsidecmd
 bootcmd2=run setmmcargs; run bootcmd_boot
-bootcmd_boot=fatload mmc 1:1 0x63000000 sama7g5ek.itb; bootm 0x63000000#kernel_dtb
+bootcmd_boot=fatload mmc 1:1 0x63000000 sama7g5ek.itb; bootm 0x63000000#kernel_dtb#thermo8#fanclick
 
 bootdelay=1
 ethact=gmac0

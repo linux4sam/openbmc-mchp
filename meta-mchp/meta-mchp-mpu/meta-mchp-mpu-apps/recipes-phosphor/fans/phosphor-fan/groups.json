@@ -1,0 +1,14 @@
+[
+  {
+    "name": "fan inventory",
+    "members": [
+       "/xyz/openbmc_project/inventory/system/chassis/motherboard/fan0"
+     ]
+  },
+  {
+    "name": "Thermo8Click_temp",
+    "members": [ 
+       "/xyz/openbmc_project/sensors/temperature/Thermo8Click"
+    ]
+  }
+]

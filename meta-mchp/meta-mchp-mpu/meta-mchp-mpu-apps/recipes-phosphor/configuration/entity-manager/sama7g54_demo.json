@@ -1,0 +1,122 @@
+{
+  "Name": "motherboard",
+  "Type": "Chassis",
+  "Probe": "TRUE",
+  "Exposes": [
+    {
+        "Name": "PAC1934",
+        "Device": "pac1934",
+        "Type": "PAC1934",
+        "Index": 0,
+        "PowerState": "Always",
+        "Bus": 0,
+        "Address": 16,
+        "in_current1_Name": "VDD3V3_Current",
+        "in_current1_Scale": 6557.38, // 1000 (mA) / 0.1525 (sysfs in_current1_scale)
+        "in_current1_Max": 5,
+        "in_current2_Name": "VDDIODDR_Current",
+        "in_current2_Scale": 6557.38, // 1000 (mA) / 0.1525 (sysfs in_current2_scale)
+        "in_current2_Max": 5,
+        "in_current3_Name": "VDDCORE_Current",
+        "in_current3_Scale": 6557.38, // 1000 (mA) / 0.1525 (sysfs in_current3_scale)
+        "in_current3_Max": 5,
+        "in_current4_Name": "VDDCPU_Current",
+        "in_current4_Scale": 6557.38, // 1000 (mA) / 0.1525 (sysfs in_current4_scale)
+        "in_current4_Max": 5,
+        "in_current5_mean_Name": "VDD3V3_Avg_Current",
+        "in_current5_mean_Scale": 6557.38, // 1000 (mA) / 0.1525 (sysfs in_current5_scale)
+        "in_current5_mean_Max": 5,
+        "in_current6_mean_Name": "VDDIODDR_Avg_Current",
+        "in_current6_mean_Scale": 6557.38, // 1000 (mA) / 0.1525 (sysfs in_current6_scale)
+        "in_current6_mean_Max": 5,
+        "in_current7_mean_Name": "VDDCORE_Avg_Current",
+        "in_current7_mean_Scale": 6557.38, // 1000 (mA) / 0.1525 (sysfs in_current7_scale)
+        "in_current7_mean_Max": 5,
+        "in_current8_mean_Name": "VDDCPU_Avg_Current",
+        "in_current8_mean_Scale": 6557.38, // 1000 (mA) / 0.1525 (sysfs in_current8_scale)
+        "in_current8_mean_Max": 5,
+        "in_voltage1_Name": "VDD3V3_Voltage",
+        "in_voltage1_Scale": 2047.92, // 1000 (mV) / 0.4883 (sysfs in_voltage1_scale)
+        "in_voltage1_Max": 5,
+        "in_voltage2_Name": "VDDIODDR_Voltage",
+        "in_voltage2_Scale": 2047.92, // 1000 (mV) / 0.4883 (sysfs in_voltage2_scale)
+        "in_voltage2_Max": 5,
+        "in_voltage3_Name": "VDDCORE_Voltage",
+        "in_voltage3_Scale": 2047.92, // 1000 (mV) / 0.4883 (sysfs in_voltage3_scale)
+        "in_voltage3_Max": 5,
+        "in_voltage4_Name": "VDDCPU_Voltage",
+        "in_voltage4_Scale": 2047.92, // 1000 (mV) / 0.4883 (sysfs in_voltage4_scale)
+        "in_voltage4_Max": 5,
+        "in_voltage5_mean_Name": "VDD3V3_Avg_Voltage",
+        "in_voltage5_mean_Scale": 2047.92, // 1000 (mV) / 0.4883 (sysfs in_voltage5_scale)
+        "in_voltage5_mean_Max": 5,
+        "in_voltage6_mean_Name": "VDDIODDR_Avg_Voltage",
+        "in_voltage6_mean_Scale": 2047.92, // 1000 (mV) / 0.4883 (sysfs in_voltage6_scale)
+        "in_voltage6_mean_Max": 5,
+        "in_voltage7_mean_Name": "VDDCORE_Avg_Voltage",
+        "in_voltage7_mean_Scale": 2047.92, // 1000 (mV) / 0.4883 (sysfs in_voltage7_scale)
+        "in_voltage7_mean_Max": 5,
+        "in_voltage8_mean_Name": "VDDCPU_Avg_Voltage",
+        "in_voltage8_mean_Scale": 2047.92, // 1000 (mV) / 0.4883 (sysfs in_voltage8_scale)
+        "in_voltage8_mean_Max": 5,
+        "in_power1_Name": "VDD3V3_Power",
+        "in_power1_Scale": 838855.80, // 1000000 (uW) / 1.1921 (sysfs in_power1_scale)
+        "in_power1_Max": 10,
+        "in_power2_Name": "VDDIODDR_Power",
+        "in_power2_Scale": 838855.80, // 1000000 (uW) / 1.1921 (sysfs in_power2_scale)
+        "in_power2_Max": 10,
+        "in_power3_Name": "VDDCORE_Power",
+        "in_power3_Scale": 838855.80, // 1000000 (uW) / 1.1921 (sysfs in_power3_scale)
+        "in_power3_Max": 10,
+        "in_power4_Name": "VDDCPU_Power",
+        "in_power4_Scale": 838855.80, // 1000000 (uW) / 1.1921 (sysfs in_power4_scale)
+        "in_power4_Max": 10
+    },
+    {
+      "Address": "0x18",
+      "Bus": 2,
+      "Type": "JC42",
+      "Labels": ["temp1"],
+      "Name": "Thermo8Click",
+      "Thresholds": [
+        {
+          "Direction": "greater than",
+          "Label": "temp1",
+          "Name": "upper critical",
+          "Severity": 1,
+          "Value": 125
+        },
+        {
+          "Direction": "less than",
+          "Label": "temp1",
+          "Name": "lower critical",
+          "Severity": 1,
+          "Value": -40
+        }
+      ]
+    },
+    {
+      "Address": "0x2f",
+      "Bus": 2,
+      "Type": "I2CFan",
+      "Labels": ["fan1"],
+      "Name": "Fanclick_sensor",
+      "Index": 0,
+      "Connector": {
+        "Pwm": 0,
+        "PwmName": "Pwm_fanclick",
+        "Mutable": true
+      },
+      "Thresholds": [
+        {
+          "Direction": "less than",
+          "Label": "fan1",
+          "Name": "fan1 low",
+          "Severity": 1,
+          "Value": 500
+        }
+      ]
+    }
+  ]
+}
+

@@ -1,0 +1,9 @@
+[
+    {
+        "name": "fan0",
+        "zone": "0",
+        "sensors": ["Pwm_fanclick"],
+        "target_interface": "xyz.openbmc_project.Control.FanPwm",
+        "target_path": "/xyz/openbmc_project/control/fanpwm/"
+    }
+]
