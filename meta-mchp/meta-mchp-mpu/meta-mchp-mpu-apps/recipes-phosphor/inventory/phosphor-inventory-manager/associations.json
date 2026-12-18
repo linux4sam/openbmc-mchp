@@ -1,0 +1,17 @@
+[
+    {
+        "path": "system/chassis/motherboard/fan0",
+        "endpoints": [
+            {
+                "types": {
+                    "fType": "cooling",
+                    "rType": "cooled_by"
+                },
+                "paths": [
+                    "/xyz/openbmc_project/inventory/system/chassis/motherboard"
+                ]
+            }
+        ]
+    }
+]
+

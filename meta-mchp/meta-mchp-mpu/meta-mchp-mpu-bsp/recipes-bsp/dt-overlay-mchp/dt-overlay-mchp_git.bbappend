@@ -1,4 +1,10 @@
+FILESEXTRAPATHS:prepend := "${THISDIR}/files:"
+
 inherit mchp-compat-machines
+
+SRC_URI:append:sama7g5ek-sd = " file://0001-Add-custom-sama7g5ek-thermo8-overlay.patch \
+                               file://0002-Add-custom-sama7g5ek-fanclick-overlay.patch \
+                               "
 
 do_prepare_zimage_symlink() {
     bbnote "Preparing zImage symlink in ${DEPLOY_DIR_IMAGE} for mkimage"

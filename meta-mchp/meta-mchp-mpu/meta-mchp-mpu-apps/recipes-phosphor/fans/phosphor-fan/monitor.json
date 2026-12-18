@@ -1,0 +1,25 @@
+{
+  "fans": [
+    {
+      "inventory": "/system/chassis/motherboard/fan0",
+      "allowed_out_of_range_time": 5,
+      "functional_delay": 5,
+      "deviation": 15,
+      "num_sensors_nonfunc_for_fan_nonfunc": 1,
+      "monitor_start_delay": 5,
+      "fan_missing_error_delay": 5,
+      "nonfunc_rotor_error_delay": 0,
+      "sensors": [
+        {
+          "name": "Fanclick_sensor",
+          "has_target": true,
+          "target_interface": "xyz.openbmc_project.Control.FanPwm",
+          "target_path": "/xyz/openbmc_project/control/fanpwm/Pwm_fanclick",
+          "factor": 15.8,
+          "offset": -320
+        }
+      ]
+    }
+  ]
+}
+

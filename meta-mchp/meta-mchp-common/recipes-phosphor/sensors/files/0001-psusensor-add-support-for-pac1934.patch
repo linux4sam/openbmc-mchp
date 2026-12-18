@@ -1,0 +1,58 @@
+From c30f33baf0b4e046e0dfcabfdf489858561649c4 Mon Sep 17 00:00:00 2001
+From: Francisco Mateo <franciscoantonio.mateo@microchip.com>
+Date: Tue, 9 Dec 2025 15:52:24 +0100
+Subject: [PATCH] psusensor: add support for pac1934
+
+Add the PAC1934 power monitor (IIO driver pac1934) to the supported
+device types. For IIO devices, psusensor takes the sensor type from the
+file name (in_current1_raw -> "current") and the label from the name
+without the channel number (in_current1_raw and in_current5_mean_raw ->
+"in_current"), so add the "current" sensor type and the "in_current" and
+"in_power" labels. The energy channels are not published.
+
+Upstream-Status: Inappropriate [platform-specific customization]
+Signed-off-by: Francisco Mateo <franciscoantonio.mateo@microchip.com>
+---
+ src/psu/PSUSensorMain.cpp | 8 ++++++--
+ 1 file changed, 6 insertions(+), 2 deletions(-)
+
+diff --git a/src/psu/PSUSensorMain.cpp b/src/psu/PSUSensorMain.cpp
+index 93df00ee8..9283f1ec0 100644
+--- a/src/psu/PSUSensorMain.cpp
++++ b/src/psu/PSUSensorMain.cpp
+@@ -133,6 +133,7 @@ static constexpr auto sensorTypes = std::to_array<
+     {"MP29612", I2CDeviceType{"mp29612", true}},
+     {"MPQ8785", I2CDeviceType{"mpq8785", true}},
+     {"NCP4200", I2CDeviceType{"ncp4200", true}},
++    {"PAC1934", I2CDeviceType{"pac1934", true}},
+     {"PLI1209BC", I2CDeviceType{"pli1209bc", true}},
+     {"pmbus", I2CDeviceType{"pmbus", true}},
+     {"PXE1610", I2CDeviceType{"pxe1610", true}},
+@@ -187,8 +188,9 @@ struct SensorUnit
+     auto operator<=>(const SensorUnit&) const = default;
+ };
+ 
+-static constexpr const std::array<SensorUnit, 6> sensorTable{{
++static constexpr const std::array<SensorUnit, 7> sensorTable{{
+     {"curr", sensor_paths::unitAmperes},
++    {"current", sensor_paths::unitAmperes},
+     {"fan", sensor_paths::unitRPMs},
+     {"in", sensor_paths::unitVolts},
+     {"power", sensor_paths::unitWatts},
+@@ -196,10 +198,12 @@ static constexpr const std::array<SensorUnit, 6> sensorTable{{
+     {"voltage", sensor_paths::unitVolts},
+ }};
+ 
+-static constexpr std::array<PSUProperty, 20> labelMatch{{
++static constexpr std::array<PSUProperty, 22> labelMatch{{
+     {"curr", "Output Current", 255, 0, 3, 0},
+     {"fan", "Fan Speed ", 30000, 0, 0, 0},
+     {"iin", "Input Current", 20, 0, 3, 0},
++    {"in_current", "Output Current", 255, 0, 3, 0},
++    {"in_power", "Output Power", 3000, 0, 6, 0},
+     {"in_voltage", "Output Voltage", 255, 0, 3, 0},
+     {"in", "Output Voltage", 255, 0, 3, 0},
+     {"iout", "Output Current", 255, 0, 3, 0},
+-- 
+2.34.1
+

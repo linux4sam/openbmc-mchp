@@ -1,0 +1,47 @@
+[
+  {
+    "name": "Thermo8Click temperature based fan control",
+    "groups": [
+      {
+        "name": "Thermo8Click_temp",
+        "interface": "xyz.openbmc_project.Sensor.Value",
+        "property": { "name": "Value" }
+      }
+    ],
+    "triggers": [
+      {
+        "class": "init",
+        "method": "get_properties"
+      },
+      {
+        "class": "signal",
+        "signal": "properties_changed"
+      },
+      {
+        "class": "signal",
+        "signal": "interfaces_added"
+      }
+    ],
+    "actions": [
+      {
+        "name": "target_from_group_max",
+        "groups": [
+          {
+            "name": "Thermo8Click_temp",
+            "interface": "xyz.openbmc_project.Sensor.Value",
+            "property": { "name": "Value" }
+          }
+        ],
+        "neg_hysteresis": 0.5,
+        "pos_hysteresis": 0.5,
+        "map": [
+          // Values for a demo
+          { "value": 20.0, "target": 128 },
+          { "value": 25.0, "target": 179 },
+          { "value": 30.0, "target": 204 },
+          { "value": 125.0, "target": 255 }
+        ]
+      }
+    ]
+  }
+]

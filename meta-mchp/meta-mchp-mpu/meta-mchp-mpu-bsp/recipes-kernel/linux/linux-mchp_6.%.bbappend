@@ -21,3 +21,9 @@ sama7g5ek-optee-sd        = " file://sama7g5ek-linux-optee.cfg \
                               file://sama7g5ek/0002-ARM-dts-microchip-at91-sama7g5ek-use-scmi0_clock-ins.patch \
                               "
 SRC_URI:append            = " file://sensors_io_uring.cfg"
+
+SRC_URI:append:\
+sama7g5ek-sd              = " file://hwmon.cfg \
+                              file://thermo8.cfg \
+                              file://fanclick.cfg \
+                              "

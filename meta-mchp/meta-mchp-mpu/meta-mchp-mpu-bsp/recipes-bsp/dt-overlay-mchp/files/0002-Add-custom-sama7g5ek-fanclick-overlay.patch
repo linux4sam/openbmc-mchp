@@ -1,0 +1,80 @@
+From f1da846c6e67f4288da838ed2c39f93c181b2740 Mon Sep 17 00:00:00 2001
+From: Francisco Mateo <franciscoantonio.mateo@microchip.com>
+Date: Tue, 25 Nov 2025 11:25:32 +0100
+Subject: [PATCH 2/2] Add custom sama7g5ek fanclick overlay
+
+Upstream-Status: Inappropriate [platform-specific customization]
+---
+ sama7g5ek.its                     | 17 +++++++++++++++++
+ sama7g5ek/sama7g5ek_fanclick.dtso | 25 +++++++++++++++++++++++++
+ 2 files changed, 42 insertions(+)
+ create mode 100644 sama7g5ek/sama7g5ek_fanclick.dtso
+
+diff --git a/sama7g5ek.its b/sama7g5ek.its
+index 6c4ebca..0a24ab4 100644
+--- a/sama7g5ek.its
++++ b/sama7g5ek.its
+@@ -170,6 +170,18 @@
+ 				algo = "sha256";
+ 			};
+ 		};
++
++		fdt_fanclick {
++			description = "Device Tree blob Fan Click overlay";
++			data = /incbin/("./sama7g5ek/sama7g5ek_fanclick.dtbo");
++			type = "flat_dt";
++			arch = "arm";
++			compression = "none";
++			load = <0x61c00000>;
++			hash {
++				algo = "sha256";
++			};
++		};
+ 	};
+ 
+ 	configurations {
+@@ -240,5 +252,10 @@
+ 			description = "FDT overlay blob for Thermo 8 Click";
+ 			fdt = "fdt_thermo8";
+ 		};
++
++		fanclick {
++			description = "FDT overlay blob for Fan Click (EMC2301)";
++			fdt = "fdt_fanclick";
++		};
+ 	};
+ };
+diff --git a/sama7g5ek/sama7g5ek_fanclick.dtso b/sama7g5ek/sama7g5ek_fanclick.dtso
+new file mode 100644
+index 0000000..2e20b0c
+--- /dev/null
++++ b/sama7g5ek/sama7g5ek_fanclick.dtso
+@@ -0,0 +1,25 @@
++// SPDX-License-Identifier: (GPL-2.0+ OR MIT)
++/*
++ *  Device Tree overlay for SAMA7G5-EK board
++ *  to add a fan click fan controller on mikroBUS1 (FLEXCOM9 I2C)
++ *
++ *  Copyright (c) 2025 Microchip Technology Inc. and its subsidiaries
++ *
++ *  Author: Francisco A. Mateo <franciscoantonio.mateo@microchip.com>
++ */
++
++/dts-v1/;
++/plugin/;
++
++&i2c9 {
++	status = "okay";
++	#address-cells = <1>;
++	#size-cells = <0>;
++
++	emc2301@2f {
++		compatible = "microchip,emc2301";
++		reg = <0x2f>;
++		#cooling-cells = <2>;
++		/* Add other properties as needed */
++	};
++};
+-- 
+2.34.1
+
